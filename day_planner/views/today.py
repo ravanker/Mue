@@ -247,7 +247,7 @@ def build_today(app):
         size = 104
         timer = label(app, f"{sec // 60:02}:{sec % 60:02}", 30, bold=True)
         ring = ft.ProgressRing(
-            value=sec / app.focus_duration,
+            app.focus_timer.progress,
             width=size,
             height=size,
             stroke_width=5,
@@ -283,10 +283,10 @@ def build_today(app):
                     [
                         primary(
                             app,
-                            "Пауза" if app.focus_running else "Начать",
+                            "Пауза" if app.focus_timer.running else "Начать",
                             app.focus_toggle,
                             ft.Icons.PAUSE
-                            if app.focus_running
+                            if app.focus_timer.running
                             else ft.Icons.PLAY_ARROW,
                         ),
                         icon_button(

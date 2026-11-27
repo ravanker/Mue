@@ -24,6 +24,7 @@ from .views.settings import build_settings
 from .views.ui import icon_button, label
 from .voice import Mue
 from .views.event_editor import open_event_dialog
+from .services.focus import FocusTimer
 
 logger = logging.getLogger(__name__)
 class DayApp:
@@ -55,10 +56,7 @@ class DayApp:
         self.profile_draft = None
         self.sidebar_open = False
         self._voice_text = ""
-        self.focus_duration = 25 * 60
-        self.focus_remaining = self.focus_duration
-        self.focus_deadline: float | None = None
-        self.focus_running = False
+        self.focus_timer = FocusTimer()
 
         self._timer_control: ft.Text | None = None
         self._timer_ring: ft.ProgressRing | None = None
@@ -611,32 +609,14 @@ class DayApp:
         )
 
     def focus_seconds(self):
-        deadline = self.focus_deadline
-
-        if self.focus_running and deadline is not None:
-            return max(
-                0,
-                math.ceil(deadline - time.monotonic()),
-            )
-
-        return self.focus_remaining
+        return self.focus_timer.seconds()
 
     def focus_toggle(self, e=None):
-        if self.focus_running:
-            self.focus_remaining = self.focus_seconds()
-            self.focus_running = False
-        else:
-            if self.focus_remaining <= 0:
-                self.focus_remaining = self.focus_duration
-            self.focus_deadline = time.monotonic() + self.focus_remaining
-            self.focus_running = True
+        self.focus_timer.toggle()
         self._render_body()
 
     def focus_reset(self, minutes=None):
-        self.focus_running = False
-        if minutes:
-            self.focus_duration = minutes * 60
-        self.focus_remaining = self.focus_duration
+        self.focus_timer.reset(minutes)
         self._render_body()
 
     async def _clock(self):
@@ -667,24 +647,28 @@ class DayApp:
                             reminder_db.conn.close()
                 except Exception:
                     logger.exception("Reminder dispatch failed")
-            if self.focus_running:
-                sec = self.focus_seconds()
-                if sec <= 0:
-                    self.focus_running = False
-                    self.focus_remaining = 0
-                    self.toast(
-                        self.w(
-                            "Фокус-сессия завершена. Сделайте перерыв.",
-                            "Focus session complete. Take a break.",
-                        )
+            if self.focus_timer.tick():
+                self.toast(
+                    self.w(
+                        "Фокус-сессия завершена. Сделайте перерыв.",
+                        "Focus session complete. Take a break.",
                     )
-                    self._render_body()
-                    continue
+                )
+                self._render_body()
+                continue
+
+            if self.focus_timer.running:
+                sec = self.focus_timer.seconds()
+
                 if self._timer_control is not None:
-                    self._timer_control.value = f"{sec // 60:02}:{sec % 60:02}"
+                    self._timer_control.value = (
+                        f"{sec // 60:02}:{sec % 60:02}"
+                    )
+                    self._timer_control.update()
 
                 if self._timer_ring is not None:
-                    self._timer_ring.value = sec / self.focus_duration
+                    self._timer_ring.value = self.focus_timer.progress
+                    self._timer_ring.update()
 
 
 def main(page):
