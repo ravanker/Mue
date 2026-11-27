@@ -1,5 +1,5 @@
-LEGEND = {"Study":"#9D76F7", "Work":"#7AA3FF", "Travel":"#F4B65F", "Health":"#4CC9A0", "Personal":"#D782D2", "Deadline":"#F07489"}
-HABIT_COLORS = ["#9254F4", "#5B8CFF", "#D76CBF", "#B27B29", "#258664", "#C45174", "#7659B5", "#5680A3"]
+LEGEND = {"Study":"#9D76F7", "Work":"#7AA3FF", "Travel":"#F4B65F", "Health":"#4CC9A0", "Personal":"#D782D2", "Deadline":"#F07489", "Family":"#E5A9CC", "Sport":"#94CBB4"}
+HABIT_COLORS = ['#C4B5E9','#AFCDEA','#E9BEDA','#E8D0A5','#ADD8C6','#E7B5C1','#CCC1E8','#B8D8DF']
 
 WEEKDAY_SHORT_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 WEEKDAY_SHORT_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
@@ -79,6 +79,7 @@ I18N = {
         "what_todo": "What needs to be done?",
         "new_note": "New note",
         "untitled": "Untitled",
+        "cat_Family":"Family", "cat_Sport":"Sport",
         "cat_Study": "Study",
         "cat_Work": "Work",
         "cat_Travel": "Travel",
@@ -143,6 +144,7 @@ I18N = {
         "what_todo": "Что нужно сделать?",
         "new_note": "Новая заметка",
         "untitled": "Без названия",
+        "cat_Family":"Семья", "cat_Sport":"Спорт",
         "cat_Study": "Учёба",
         "cat_Work": "Работа",
         "cat_Travel": "Поездки",

@@ -1,4 +1,4 @@
-"""Голосовой помощник Кэтнисс (без PyAudio)."""
+"""Голосовой помощник Mue (без PyAudio)."""
 from __future__ import annotations
 
 import io
@@ -35,8 +35,8 @@ SAMPLE_RATE = 16000
 LISTEN_SECONDS = 5
 
 
-class Katniss:
-    WAKE = ("кэтнисс", "катнесс", "katniss", "кетнисс")
+class Mue:
+    WAKE = ("mue", "мью", "мю")
 
     def __init__(self, app: Any):
         self.app = app
@@ -99,7 +99,7 @@ class Katniss:
                 buf.seek(0)
                 with _sr.AudioFile(buf) as source:
                     audio = recognizer.record(source)
-                text = recognizer.recognize_google(audio, language="ru-RU")
+                text = recognizer.recognize_google(audio, language="en-US" if self.app.lang=="en" else "ru-RU")
                 on_result(text)
             except Exception as e:
                 name = type(e).__name__
@@ -114,118 +114,54 @@ class Katniss:
 
         threading.Thread(target=_worker, daemon=True).start()
 
-    def process(self, text: str) -> str:
-        t = (text or "").lower().strip()
-        if not t:
-            return "Ничего не услышала."
-
-        for w in self.WAKE:
-            t = t.replace(w, "").strip(" ,.")
-        t = re.sub(r"^[,.\s]+", "", t)
-
-        if any(x in t for x in ("открой заметк", "заметки")):
-            self.app._switch(3)
-            return "Открываю заметки."
-        if any(x in t for x in ("открой календар", "календарь")):
-            self.app._switch(1)
-            return "Открываю календарь."
-        if "открой сегодня" in t or (t.strip() in ("сегодня", "открой сегодня")):
-            self.app._switch(0)
-            return "Открываю Сегодня."
-        if any(x in t for x in ("открой привычк", "привычки")):
-            self.app._switch(2)
-            return "Открываю привычки."
-
-        if any(x in t for x in ("запиши", "добавь событ", "создай событ")) or (
-            "календар" in t and any(x in t for x in ("запиши", "добавь"))
-        ):
-            return self._add_event_from_text(t)
-
-        if any(x in t for x in ("отметь", "отметил", "сделал", "прочитал", "прочитала")):
-            return self._mark_habit_or_todo(t)
-
-        if any(x in t for x in ("добавь задачу", "новая задача")):
-            title = re.sub(r".*(задач[уае]|todo)\s*", "", t, flags=re.I).strip(" .,")
-            if title:
-                self.app.db.add_todo(title.capitalize())
-                self.app._render_body()
-                return f"Добавила задачу: {title}."
-            return "Какую задачу добавить?"
-
-        return "Не поняла команду. Попробуй иначе."
-
-    def _add_event_from_text(self, t: str) -> str:
-        today = date.today()
-        if "сегодня" in t:
-            d = today
-        elif "послезавтра" in t:
-            d = today + timedelta(days=2)
-        elif "завтра" in t:
-            d = today + timedelta(days=1)
-        else:
-            m_date = re.search(r"(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?", t)
-            if m_date:
-                day, month = int(m_date.group(1)), int(m_date.group(2))
-                year = int(m_date.group(3) or today.year)
-                if year < 100:
-                    year += 2000
-                d = date(year, month, day)
+    def process(self, text):
+        from .voice_intents import parse
+        from .views.ui import label,primary
+        from .views.today import open_event_dialog
+        import flet as ft
+        intent=parse(text,self.app.db.today())
+        if intent.missing:return 'Уточните: '+', '.join(intent.missing)+'. Повторите команду целиком.'
+        if intent.action=='navigate':self.app._switch(intent.minutes);return 'Открываю раздел.'
+        if intent.action=='query':
+            events=self.app.db.get_events_for_date(intent.day)
+            return '; '.join(e['time']+' '+e['title'] for e in events) or 'На этот день событий нет.'
+        action=None;summary=''
+        if intent.action=='focus':
+            def action():self.app.focus_reset(intent.minutes);self.app.focus_toggle()
+            summary=f'Начать фокус на {intent.minutes} минут?'
+        elif intent.action=='task':
+            action=lambda:self.app.db.add_todo(intent.title,due_date=intent.day)
+            summary='Создать задачу «'+intent.title+'»'+(' · '+intent.day if intent.day else '')+'?'
+        elif intent.action=='event':
+            # The full event editor provides review, correction, conflict checks and save.
+            self.app.event_time_draft=intent.clock
+            self.app.voice_event_draft={'title':intent.title,'tag':intent.category}
+            open_event_dialog(self.app,None,intent.day)
+            return 'Проверьте событие и нажмите «Сохранить».'
+        elif intent.action=='move':
+            matches=[dict(r) for r in self.app.db._all_events() if intent.title.casefold() in r['title'].casefold() and self.app.db.conn.execute('SELECT deleted_at FROM events WHERE id=?',(r['id'],)).fetchone()[0] is None]
+            if len(matches)!=1:return 'Уточните полное название: найдено событий '+str(len(matches))+'.'
+            r=matches[0]
+            if r['recurrence']:return 'Для повторяющегося события выберите нужный день в календаре и перенесите конкретный повтор.'
+            r['occ_date']=intent.day;r['time']=intent.clock;open_event_dialog(self.app,r,intent.day)
+            return 'Проверьте новую дату и время.'
+        elif intent.action=='complete':
+            matches=[('task',r) for r in self.app.db.get_todos() if intent.title.casefold() in r['text'].casefold()]
+            matches += [('habit',r) for r in self.app.db.get_habits() if intent.title.casefold() in r['title'].casefold()]
+            if len(matches)!=1:return 'Уточните полное название: найдено совпадений '+str(len(matches))+'.'
+            kind,r=matches[0]
+            if kind=='task':action=lambda:self.app.db.toggle_todo(r['id'],True)
             else:
-                d = today + timedelta(days=1)
-
-        m_time = re.search(r"в\s+(\d{1,2})[:.\s]?(\d{0,2})", t)
-        if m_time:
-            hh = int(m_time.group(1))
-            mm = int(m_time.group(2) or 0)
-            time_str = f"{hh:02d}:{mm:02d}"
-        else:
-            time_str = "09:00"
-
-        title = t
-        for junk in (
-            "запиши", "добавь", "создай", "в календарь", "календарь", "событие",
-            "на сегодня", "на завтра", "на послезавтра", "сегодня", "завтра",
-            "послезавтра",
-        ):
-            title = title.replace(junk, " ")
-        title = re.sub(r"\d{1,2}[./]\d{1,2}(?:[./](\d{2,4}))?", " ", title)
-        title = re.sub(r"\bв\s+\d{1,2}[:.\s]?\d{0,2}\b", " ", title)
-        title = re.sub(r"\s+", " ", title).strip(" .,")
-        if not title:
-            title = "Событие"
-
-        tag = "Personal"
-        if any(x in t for x in ("тренировк", "спорт", "зал", "бег", "йог")):
-            tag = "Deadline"
-        elif any(x in t for x in ("работ", "встреч", "звонок", "клиент")):
-            tag = "Work"
-        elif any(x in t for x in ("учёб", "учеб", "лекци", "экзамен", "урок")):
-            tag = "Study"
-        elif any(x in t for x in ("врач", "здоров", "больниц")):
-            tag = "Health"
-
-        date_str = d.strftime("%Y-%m-%d")
-        self.app.db.add_event(date_str, time_str, title.capitalize(), tag)
-        self.app._render_body()
-        return f"Записала «{title}» на {d.strftime('%d.%m')} в {time_str}."
-
-    def _mark_habit_or_todo(self, t: str) -> str:
-        habits = self.app.db.get_habits()
-        today_str = date.today().strftime("%Y-%m-%d")
-
-        for h in habits:
-            name = (h["title"] or "").lower()
-            if any(w in t for w in name.split() if len(w) > 3):
-                self.app.db.toggle_habit(h["id"], today_str)
-                self.app._render_body()
-                return f"Отметила привычку «{h['title']}»."
-
-        title = re.sub(
-            r".*(отметь|отметил[аи]?|сделал[аи]?|прочитал[аи]?)\s*(что\s+)?(я\s+)?",
-            "", t, flags=re.I,
-        ).strip(" .,")
-        if title:
-            self.app.db.add_todo(title.capitalize())
-            self.app._render_body()
-            return f"Добавила в задачи: {title}."
-        return "Не нашла подходящую привычку."
+                ds=intent.day or self.app.db.today().isoformat()
+                action=lambda:self.app.db.set_habit_value(r['id'],ds,self.app.db.habit_config(r['id'],ds)['target'])
+            summary='Отметить выполненным «'+(r['text'] if kind=='task' else r['title'])+'»?'
+        if action is None:return 'Пример: «Добавь событие тренировка завтра в 18:30» или «Добавь задачу купить продукты».'
+        used={'value':False}
+        def confirm(e):
+            if used['value']:return
+            try:action()
+            except ValueError as ex:self.app.toast(str(ex));return
+            used['value']=True;self.app._close_dialog(dialog);self.app._render_body();self.app.toast('Готово')
+        dialog=ft.AlertDialog(title=label(self.app,'Mue · подтверждение',22,bold=True),content=label(self.app,summary),actions=[ft.TextButton('Отмена',on_click=lambda e:self.app._close_dialog(dialog)),primary(self.app,'Подтвердить',confirm)])
+        self.app.open_dialog(dialog)
+        return 'Проверьте действие перед подтверждением.'

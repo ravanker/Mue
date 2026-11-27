@@ -3,20 +3,24 @@ from pathlib import Path
 import sqlite3
 
 from .constants import LEGEND
+from .storage import StorageFeatures
 
 DB_PATH = Path(__file__).resolve().parent.parent / "day_planner.db"
 
 
-class Database:
+class Database(StorageFeatures):
     def __init__(self, path=DB_PATH):
         self.path = path
         self.conn = sqlite3.connect(path, check_same_thread=False)
         self.conn.row_factory = sqlite3.Row
         self.conn.execute("PRAGMA journal_mode=WAL")
         self.conn.execute("PRAGMA foreign_keys=ON")
+        self.backup_before_migration()
         self._create_tables()
         self._migrate()
+        self.upgrade_schema()
         self._seed_if_empty()
+        self.ensure_task_occurrences()
 
     # ── schema ──────────────────────────────────
     def _create_tables(self):
@@ -79,6 +83,9 @@ class Database:
             self.conn.execute("ALTER TABLE events ADD COLUMN recurrence TEXT DEFAULT NULL")
         if "recurrence_end" not in cols:
             self.conn.execute("ALTER TABLE events ADD COLUMN recurrence_end TEXT DEFAULT NULL")
+        for name, definition in (("duration", "INTEGER NOT NULL DEFAULT 60"), ("location", "TEXT NOT NULL DEFAULT ''"), ("description", "TEXT NOT NULL DEFAULT ''")):
+            if name not in cols:
+                self.conn.execute(f"ALTER TABLE events ADD COLUMN {name} {definition}")
         self.conn.commit()
 
     def _seed_if_empty(self):
@@ -88,7 +95,7 @@ class Database:
                for table in ("todos", "events", "notes", "habits")):
             self.set_setting("demo_seeded", "existing")
             return
-        today = date.today()
+        today = self.today()
         tasks = ["Подготовить отчёт по проекту", "Повторить китайские тоны", "Проверить макет приложения",
                  "Записаться на тренировку", "Купить продукты", "Позвонить родным", "Прочитать 20 страниц",
                  "Закончить практическую работу", "Разобрать почту", "Составить план недели", "Сохранить резервную копию", "Прогуляться"]
@@ -136,30 +143,15 @@ class Database:
 
     # ── todos ───────────────────────────────────
     def get_todos(self):
+        self.ensure_task_occurrences()
         return self.conn.execute(
-            "SELECT id, text, done FROM todos ORDER BY id"
+            "SELECT * FROM todos WHERE deleted_at IS NULL ORDER BY done, COALESCE(due_date, '9999'), priority DESC, id"
         ).fetchall()
 
-    def add_todo(self, text):
-        cur = self.conn.execute(
-            "INSERT INTO todos (text, done) VALUES (?, 0)", (text,)
-        )
-        self.conn.commit()
-        return cur.lastrowid
-
-    def toggle_todo(self, todo_id, done):
-        self.conn.execute(
-            "UPDATE todos SET done = ? WHERE id = ?", (1 if done else 0, todo_id)
-        )
-        self.conn.commit()
-
-    def delete_todo(self, todo_id):
-        self.conn.execute("DELETE FROM todos WHERE id = ?", (todo_id,))
-        self.conn.commit()
 
     def todo_stats(self):
         row = self.conn.execute(
-            "SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS done FROM todos"
+            "SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS done FROM todos WHERE deleted_at IS NULL"
         ).fetchone()
         return int(row["done"]), int(row["total"])
 
@@ -208,84 +200,29 @@ class Database:
 
     def _all_events(self):
         return self.conn.execute(
-            "SELECT id, date, time, title, tag, recurrence, recurrence_end FROM events"
+            "SELECT id, date, time, title, tag, recurrence, recurrence_end, duration, location, description FROM events"
         ).fetchall()
 
-    def get_events_for_date(self, date_str, tag_filter=None, query=""):
-        try:
-            target = datetime.strptime(date_str, "%Y-%m-%d").date()
-        except ValueError:
-            return []
-
-        events = [
-            row for row in self._all_events()
-            if self._occurs_on(row, target) and self._matches_filters(row, tag_filter, query)
-        ]
-        events.sort(key=lambda r: r["time"])
-        return events
 
     def get_events_for_month(self, year, month, tag_filter=None):
         """Return set of YYYY-MM-DD strings that have ≥1 matching event."""
         return set(self.get_event_tags_for_month(year, month, tag_filter).keys())
 
-    def get_event_tags_for_month(self, year, month, tag_filter=None):
-        """Return {YYYY-MM-DD: [unique tags]} for the month."""
-        first = date(year, month, 1)
-        if month == 12:
-            last = date(year + 1, 1, 1) - timedelta(days=1)
-        else:
-            last = date(year, month + 1, 1) - timedelta(days=1)
 
-        all_ev = self._all_events()
-        result = {}
-        d = first
-        while d <= last:
-            tags = []
-            seen = set()
-            for row in all_ev:
-                if self._occurs_on(row, d) and self._matches_filters(row, tag_filter, ""):
-                    t = row["tag"]
-                    if t not in seen:
-                        seen.add(t)
-                        tags.append(t)
-            if tags:
-                result[d.strftime("%Y-%m-%d")] = tags
-            d += timedelta(days=1)
-        return result
-
-    def get_events_in_range(self, start_str, end_str, tag_filter=None):
-        start = datetime.strptime(start_str, "%Y-%m-%d").date()
-        end = datetime.strptime(end_str, "%Y-%m-%d").date()
-        all_ev = self._all_events()
-        result = []
-        d = start
-        while d <= end:
-            for row in all_ev:
-                if self._occurs_on(row, d) and self._matches_filters(row, tag_filter, ""):
-                    result.append({**dict(row), "occ_date": d.strftime("%Y-%m-%d")})
-            d += timedelta(days=1)
-        return result
-
-    def add_event(self, date, time, title, tag, recurrence=None, recurrence_end=None):
-        cur = self.conn.execute(
-            "INSERT INTO events (date, time, title, tag, recurrence, recurrence_end) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (date, time, title, tag, recurrence or None, recurrence_end or None),
-        )
+    def add_event(self, date, time, title, tag, recurrence=None, recurrence_end=None, duration=60, location="", description=""):
+        cur=self.conn.execute(
+            "INSERT INTO events(date,time,title,tag,recurrence,recurrence_end,duration,location,description) VALUES (?,?,?,?,?,?,?,?,?)",
+            (date,time,title,tag,recurrence or None,recurrence_end or None,duration,location,description))
         self.conn.commit()
         return cur.lastrowid
 
-    def update_event(self, event_id, date, time, title, tag, recurrence=None, recurrence_end=None):
+    def update_event(self, event_id, date, time, title, tag, recurrence=None, recurrence_end=None, duration=60, location="", description=""):
+        self.snapshot('events','id=?',(event_id,))
         self.conn.execute(
-            "UPDATE events SET date=?, time=?, title=?, tag=?, recurrence=?, recurrence_end=? "
-            "WHERE id=?",
-            (date, time, title, tag, recurrence or None, recurrence_end or None, event_id),
-        )
+            "UPDATE events SET date=?,time=?,title=?,tag=?,recurrence=?,recurrence_end=?,duration=?,location=?,description=? WHERE id=?",
+            (date,time,title,tag,recurrence or None,recurrence_end or None,duration,location,description,event_id))
         self.conn.commit()
 
-    def delete_event(self, event_id):
-        self.conn.execute("DELETE FROM events WHERE id = ?", (event_id,))
-        self.conn.commit()
 
     def event_stats_for_range(self, start_str, end_str):
         counts = {t: 0 for t in LEGEND}
@@ -301,17 +238,17 @@ class Database:
             q = f"%{query}%"
             return self.conn.execute(
                 """SELECT id, title, content, updated_at FROM notes
-                   WHERE title LIKE ? OR content LIKE ?
+                   WHERE deleted_at IS NULL AND (title LIKE ? OR content LIKE ?)
                    ORDER BY updated_at DESC""",
                 (q, q),
             ).fetchall()
         return self.conn.execute(
-            "SELECT id, title, content, updated_at FROM notes ORDER BY updated_at DESC"
+            "SELECT id, title, content, updated_at FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC"
         ).fetchall()
 
     def get_note(self, note_id):
         return self.conn.execute(
-            "SELECT id, title, content, updated_at FROM notes WHERE id = ?",
+            "SELECT id, title, content, updated_at FROM notes WHERE deleted_at IS NULL AND id = ?",
             (note_id,),
         ).fetchone()
 
@@ -332,18 +269,15 @@ class Database:
         )
         self.conn.commit()
 
-    def delete_note(self, note_id):
-        self.conn.execute("DELETE FROM notes WHERE id = ?", (note_id,))
-        self.conn.commit()
 
     # ── habits ──────────────────────────────────
     def get_habits(self, include_archived=False):
         if include_archived:
             return self.conn.execute(
-                "SELECT id, title, color, created_at, archived FROM habits ORDER BY id"
+                "SELECT * FROM habits ORDER BY id"
             ).fetchall()
         return self.conn.execute(
-            "SELECT id, title, color, created_at, archived FROM habits "
+            "SELECT * FROM habits "
             "WHERE archived = 0 ORDER BY id"
         ).fetchall()
 
@@ -361,64 +295,6 @@ class Database:
         )
         self.conn.commit()
 
-    def delete_habit(self, habit_id):
-        self.conn.execute("DELETE FROM habit_logs WHERE habit_id = ?", (habit_id,))
-        self.conn.execute("DELETE FROM habits WHERE id = ?", (habit_id,))
-        self.conn.commit()
-
-    def is_habit_done(self, habit_id, date_str):
-        row = self.conn.execute(
-            "SELECT 1 FROM habit_logs WHERE habit_id = ? AND date = ?",
-            (habit_id, date_str),
-        ).fetchone()
-        return row is not None
-
-    def toggle_habit(self, habit_id, date_str):
-        """Toggle completion for date. Returns new state (True = done)."""
-        if self.is_habit_done(habit_id, date_str):
-            self.conn.execute(
-                "DELETE FROM habit_logs WHERE habit_id = ? AND date = ?",
-                (habit_id, date_str),
-            )
-            self.conn.commit()
-            return False
-        self.conn.execute(
-            "INSERT OR IGNORE INTO habit_logs (habit_id, date) VALUES (?, ?)",
-            (habit_id, date_str),
-        )
-        self.conn.commit()
-        return True
-
-    def get_habit_logs_for_range(self, start_str, end_str):
-        """Return set of (habit_id, date) for range."""
-        rows = self.conn.execute(
-            "SELECT habit_id, date FROM habit_logs WHERE date >= ? AND date <= ?",
-            (start_str, end_str),
-        ).fetchall()
-        return {(r["habit_id"], r["date"]) for r in rows}
-
-    def get_habit_streak(self, habit_id, up_to=None):
-        """Current consecutive streak ending at up_to (default today)."""
-        if up_to is None:
-            up_to = date.today()
-        elif isinstance(up_to, str):
-            up_to = datetime.strptime(up_to, "%Y-%m-%d").date()
-
-        rows = self.conn.execute(
-            "SELECT date FROM habit_logs WHERE habit_id = ? ORDER BY date DESC",
-            (habit_id,),
-        ).fetchall()
-        done = {datetime.strptime(r["date"], "%Y-%m-%d").date() for r in rows}
-
-        streak = 0
-        d = up_to
-        # If today not done yet, start from yesterday for "current streak"
-        if d not in done:
-            d = d - timedelta(days=1)
-        while d in done:
-            streak += 1
-            d -= timedelta(days=1)
-        return streak
 
     def get_habit_completion_rate(self, habit_id, days=30):
         """Share of last `days` days that were completed (0..1)."""
@@ -433,3 +309,5 @@ class Database:
 
     def close(self):
         self.conn.close()
+
+

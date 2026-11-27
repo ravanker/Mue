@@ -1,5 +1,7 @@
-__version__ = "2.0.0"
+__version__ = "4.0.0"
 
-from .app import DayApp, main, run
-
-__all__ = ["DayApp", "main", "run", "__version__"]
+def __getattr__(name):
+    if name in ('DayApp','main','run'):
+        from . import app
+        return getattr(app,name)
+    raise AttributeError(name)
