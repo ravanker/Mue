@@ -568,7 +568,10 @@ class DayApp:
 
                 _habit_dialog(self)
             elif self.tab == 3:
-                self.current_note_id = self.db.add_note(self.t("new_note"), "")
+                self.current_note_id = self.db.add_note(
+                    self.t("new_note") or self.w("Новая заметка", "New note"),
+                    "",
+                )
                 self._render_body()
             else:
                 from .views.task_editor import edit_task
