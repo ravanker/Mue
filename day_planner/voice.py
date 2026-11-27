@@ -7,6 +7,7 @@ import threading
 import wave
 from collections.abc import Callable
 from typing import Any
+from .views.event_editor import open_event_dialog
 
 try:
     import numpy as np  # noqa: F401

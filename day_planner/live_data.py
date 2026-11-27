@@ -28,11 +28,8 @@ def parse_rates(raw):
             if value is None or nominal is None:
                 continue
 
-            rates[code] = float(
-                Decimal(value.replace(",", "."))
-                / Decimal(nominal)
-            )
-            
+            rates[code] = float(Decimal(value.replace(",", ".")) / Decimal(nominal))
+
     if len(rates) != 2:
         raise ValueError("Неполный ответ Банка России")
     return {"rates": rates, "date": root.attrib["Date"], "source": "Банк России"}

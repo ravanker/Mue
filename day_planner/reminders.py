@@ -146,9 +146,7 @@ def main():
         send_notification = notification.notify
 
         if send_notification is None:
-            raise RuntimeError(
-                "Системные уведомления недоступны"
-            )
+            raise RuntimeError("Системные уведомления недоступны")
 
         send_notification(
             title="Mue",
@@ -156,6 +154,7 @@ def main():
             app_name="Mue",
             timeout=15,
         )
+
     while True:
         sync(db)
         dispatch(db, notify)

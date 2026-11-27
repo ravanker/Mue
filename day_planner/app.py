@@ -23,6 +23,7 @@ from .views import build_calendar, build_habits, build_notes, build_today
 from .views.settings import build_settings
 from .views.ui import icon_button, label
 from .voice import Mue
+from .views.event_editor import open_event_dialog
 
 logger = logging.getLogger(__name__)
 class DayApp:
@@ -56,17 +57,15 @@ class DayApp:
         self._voice_text = ""
         self.focus_duration = 25 * 60
         self.focus_remaining = self.focus_duration
-        self.focus_deadline = None
+        self.focus_deadline: float | None = None
         self.focus_running = False
-        self._timer_control = None
-        self._timer_ring = None
+
+        self._timer_control: ft.Text | None = None
+        self._timer_ring: ft.ProgressRing | None = None
         self._alive = True
         self.mue = Mue(self)
         self._setup_page()
         self.refresh()
-        self._timer_control: ft.Text | None = None
-        self._timer_ring: ft.ProgressRing | None = None
-        self.focus_deadline: float | None = None
         page.on_resized = lambda e: self.refresh()
         page.on_disconnect = lambda e: setattr(self, "_alive", False)
         page.on_connect = lambda e: setattr(self, "_alive", True)

@@ -6,7 +6,7 @@ from datetime import date
 import flet as ft
 
 from ..constants import LEGEND, fmt_date
-from .today import open_event_dialog
+from .event_editor import open_event_dialog
 from .ui import empty, icon_button, label, panel
 
 

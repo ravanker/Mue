@@ -4,9 +4,10 @@ import calendar
 import json
 import math
 import sqlite3
+from abc import ABC, abstractmethod
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from abc import ABC, abstractmethod
+
 
 def next_date(value, repeat):
     d = date.fromisoformat(value)
@@ -35,7 +36,7 @@ class StorageFeatures(ABC):
     @abstractmethod
     def _matches_filters(row, tag_filter, query: str) -> bool:
         raise NotImplementedError
-    
+
     def now(self):
         from zoneinfo import ZoneInfo
 
