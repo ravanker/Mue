@@ -8,6 +8,7 @@ import flet as ft
 
 from ..constants import LEGEND, fmt_date
 from ..dashboard import compose
+from ..services.tasks import filter_tasks
 from .event_editor import open_event_dialog
 from .ui import (
     empty,
@@ -126,34 +127,11 @@ def build_today(app):
         )
 
     def tasks():
-        todos = [
-            r
-            for r in app.db.get_todos()
-            if (
-                app.state.dashboard.todo_filter == "all"
-                or (
-                    app.state.dashboard.todo_filter == "undated"
-                    and not r["due_date"]
-                    and not r["done"]
-                )
-                or (
-                    app.state.dashboard.todo_filter == "today"
-                    and r["due_date"] == ds
-                    and not r["done"]
-                )
-                or (
-                    app.state.dashboard.todo_filter == "overdue"
-                    and r["due_date"]
-                    and r["due_date"] < ds
-                    and not r["done"]
-                )
-                or (
-                    app.state.dashboard.todo_filter in ("open", "done")
-                    and bool(r["done"]) == (app.state.dashboard.todo_filter == "done")
-                )
-            )
-        ]
-
+        todos = filter_tasks(
+            app.db.get_todos(),
+            app.state.dashboard.todo_filter,
+            ds,
+        )
         def change(e):
             app.state.dashboard.todo_filter = e.control.value
             app._render_body()

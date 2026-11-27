@@ -1,9 +1,10 @@
-from datetime import datetime, timezone
+from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import flet as ft
 
-from ..constants import LEGEND, fmt_date, parse_date
+from ..constants import LEGEND, fmt_date
+from ..services.tasks import filter_tasks, prepare_task
 from .ui import advanced, field, form_body, icon_button, label, primary
 
 
@@ -56,47 +57,40 @@ def edit_task(app, e=None, row=None):
         ],
     )
     err = label(app, "", 12)
-
+    
     def save(e):
-        ds = parse_date(due.value or "") if due.value else None
         try:
-            task_title = (title.value or "").strip()
-            if not task_title:
-                raise ValueError("Введите название")
-            if due.value and not ds:
-                raise ValueError("Проверьте дату")
-            if repeat.value and not ds:
-                raise ValueError("Для повторения нужен срок")
-            at = None
-            if clock.value:
-                if not ds:
-                    raise ValueError("Для напоминания нужна дата")
-                t = datetime.strptime(clock.value, "%H:%M").time()
-                at = (
-                    datetime.combine(
-                        datetime.fromisoformat(ds).date(),
-                        t,
-                        ZoneInfo(app.db.get_setting("timezone", "Asia/Vladivostok")),
-                    )
-                    .astimezone(timezone.utc)
-                    .isoformat()
-                )
-            kwargs = {
-                "due_date": ds,
-                "due_at": at,
-                "priority": int(priority.value or "0"),
-                "category": category.value,
-                "repeat": repeat.value,
-                "parent_id": int(parent.value) if parent.value else None,
-            }
+            task_title, kwargs = prepare_task(
+                title=title.value,
+                due=due.value,
+                clock=clock.value,
+                priority=priority.value,
+                category=category.value,
+                repeat=repeat.value,
+                parent=parent.value,
+                timezone_name=app.db.get_setting(
+                    "timezone",
+                    "Asia/Vladivostok",
+                ),
+            )
+
             if row:
-                app.db.update_todo(r["id"], task_title, **kwargs)
+                app.db.update_todo(
+                    r["id"],
+                    task_title,
+                    **kwargs,
+                )
             else:
-                app.db.add_todo(task_title, **kwargs)
+                app.db.add_todo(
+                    task_title,
+                    **kwargs,
+                )
+
         except ValueError as ex:
             err.value = str(ex)
             app.page.update()
             return
+
         app._close_dialog(dialog)
         app._render_body()
 
@@ -143,21 +137,17 @@ def task_list(app):
     def draw():
         today = app.db.today().isoformat()
         body.controls = []
-        for r in app.db.get_todos():
-            key = chosen["value"]
-            if key == "open" and r["done"] or key == "done" and not r["done"]:
-                continue
-            if key == "today" and (r["done"] or r["due_date"] != today):
-                continue
-            if key == "overdue" and (
-                r["done"] or not r["due_date"] or r["due_date"] >= today
-            ):
-                continue
-            if key == "undated" and (r["done"] or r["due_date"]):
-                continue
 
+        for r in filter_tasks(
+            app.db.get_todos(),
+            chosen["value"],
+            today,
+        ):
             def toggle(e, r=r):
-                app.db.toggle_todo(r["id"], e.control.value)
+                app.db.toggle_todo(
+                    r["id"],
+                    e.control.value,
+                )
                 draw()
                 app.page.update()
                 app._render_body()

@@ -18,12 +18,14 @@ from .core.keyboard import handle_keyboard
 from .core.navigation import Navigation
 from .core.state import AppState
 from .database import Database
+from .services.commands import CommandService
 from .services.focus import FocusTimer
 from .theme import colors
 from .views.dialogs import DialogManager
 from .views.notifications import show_reminder
 from .views.shell import AppShell
 from .views.ui import label
+from .views.voice_dialog import open_voice_dialog
 from .voice import Mue
 
 logger = logging.getLogger(__name__)
@@ -53,7 +55,10 @@ class DayApp:
         self._voice_text = ""
         self._voice_status: ft.Text = ft.Text("")
         self.focus_timer = FocusTimer()
-
+        self.commands = CommandService(
+            self.db,
+            self.start_focus,
+        )
         self._timer_control: ft.Text | None = None
         self._timer_ring: ft.ProgressRing | None = None
         self._alive = True
@@ -213,63 +218,7 @@ class DayApp:
             self.toast(self._voice_text)
 
     def _on_mic_click(self, e=None):
-        from .views.ui import field, primary
-
-        command = field(
-            self,
-            "Команда для Mue",
-            "",
-            autofocus=True,
-            multiline=True,
-            min_lines=2,
-            max_lines=4,
-        )
-        feedback = label(
-            self, "Например: добавь событие тренировка завтра в 18:30", 12, True
-        )
-
-        def submit(e):
-            text = (command.value or "").strip()
-            if not text:
-                command.error_text = "Введите или произнесите команду"
-                self.page.update()
-                return
-            self._close_dialog(dialog)
-            self._show_voice_feedback(self.mue.process(text))
-
-        def listen(e):
-            feedback.value = "Слушаю…"
-            self.page.update()
-
-            def result(text):
-                async def apply():
-                    command.value = text
-                    feedback.value = "Проверьте распознанный текст"
-                    self.page.update()
-
-                self.page.run_task(apply)
-
-            def error(text):
-                async def apply():
-                    feedback.value = text
-                    self.page.update()
-
-                self.page.run_task(apply)
-
-            self.mue.listen_once(result, error)
-
-        dialog = ft.AlertDialog(
-            title=label(self, "Mue · помощник", 22, bold=True),
-            content=ft.Container(
-                width=440, content=ft.Column([command, feedback], tight=True)
-            ),
-            actions=[
-                ft.TextButton("Закрыть", on_click=lambda e: self._close_dialog(dialog)),
-                ft.TextButton("Говорить", icon=ft.Icons.MIC, on_click=listen),
-                primary(self, "Разобрать команду", submit),
-            ],
-        )
-        self.open_dialog(dialog)
+        open_voice_dialog(self)
 
     def undo(self):
         if self.db.undo_delete():
@@ -293,6 +242,11 @@ class DayApp:
 
     def focus_reset(self, minutes=None):
         self.focus_timer.reset(minutes)
+        self._render_body()
+    
+    def start_focus(self, minutes: int):
+        self.focus_timer.reset(minutes)
+        self.focus_timer.start()
         self._render_body()
 
 
