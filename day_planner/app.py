@@ -1,18 +1,7 @@
 from __future__ import annotations
-
 import logging
-
 import flet as ft
-
-from .constants import (
-    I18N,
-    MONTHS_EN,
-    MONTHS_RU,
-    WEEKDAY_SHORT_EN,
-    WEEKDAY_SHORT_RU,
-    WEEKDAYS_EN,
-    WEEKDAYS_RU,
-)
+from .constants import I18N, MONTHS_EN, MONTHS_RU, WEEKDAY_SHORT_EN, WEEKDAY_SHORT_RU, WEEKDAYS_EN, WEEKDAYS_RU
 from .core.background import BackgroundTasks
 from .core.keyboard import handle_keyboard
 from .core.navigation import Navigation
@@ -27,73 +16,85 @@ from .views.shell import AppShell
 from .views.ui import label
 from .views.voice_dialog import open_voice_dialog
 from .voice import Mue
-
+from .core.settings import AppSettings
 logger = logging.getLogger(__name__)
-
 
 class DayApp:
     def __init__(self, page: ft.Page, db=None):
         self.page = page
         self.db = db or Database()
+
+        self.settings = AppSettings(self.db)
+
         self.state = AppState.create(
             today=self.db.today(),
-            calendar_mode=(self.db.get_setting("calendar_mode", "month") or "month"),
+            calendar_mode=(
+                self.db.get_setting("calendar_mode", "month")
+                or "month"
+            ),
         )
-        self.theme_pref = self.db.get_setting("theme", "dark")
+
         self.dark = self._resolve_dark()
-        self.lang: str = self.db.get_setting("lang", "ru") or "ru"
+
         self.dialog_manager = DialogManager(self)
         self._dialogs = self.dialog_manager.dialogs
         self.navigation = Navigation(self)
+
         self.live_data = {}
         self.live_hosts = {}
-        self.note_scroll = 0
-        self.note_search = ""
-        self.current_note_id = None
-        self.note_drafts = {}
-        self.profile_draft = None
-        self._voice_text = ""
+
         self._voice_status: ft.Text = ft.Text("")
+
         self.focus_timer = FocusTimer()
         self.commands = CommandService(
             self.db,
             self.start_focus,
         )
+
         self._timer_control: ft.Text | None = None
         self._timer_ring: ft.ProgressRing | None = None
-        self._alive = True
+
         self.mue = Mue(self)
         self.shell = AppShell(self)
         self.background = BackgroundTasks(self)
+
         self._setup_page()
         self.refresh()
+
         page.on_resized = lambda e: self.refresh()
-        page.on_disconnect = lambda e: setattr(self, "_alive", False)
-        page.on_connect = lambda e: setattr(self, "_alive", True)
+
+        page.on_disconnect = lambda e: setattr(
+            self.state.session, "alive", False
+        )
+
+        page.on_connect = lambda e: setattr(
+            self.state.session, "alive", True
+        )
+
         page.run_task(self.background.run)
+
         from .live_data import refresh_live
 
         page.run_task(refresh_live, self)
 
+
     def w(self, ru, en):
-        return en if self.lang == "en" else ru
+        return en if self.lang == 'en' else ru
 
     def t(self, key):
-        return I18N.get(self.lang, I18N["ru"]).get(key, key)
+        return I18N.get(self.lang, I18N['ru']).get(key, key)
 
     def C(self):
         return colors(self.dark)
 
     def fs(self, value):
-        scale = self.db.get_setting("text_scale", "1")
-        return value * float(scale if scale is not None else "1")
+        return value * self.settings.text_scale
 
     def neon(self):
-        intensity = self.db.get_setting("neon", "0.7")
-        return float(intensity if intensity is not None else "0.7")
+        return self.settings.neon
 
     def reduced_motion(self):
-        return self.db.get_setting("reduced_motion", "0") == "1"
+        return self.settings.reduced_motion
 
     def is_mobile(self):
         return (self.page.width or 1280) < 700
@@ -102,47 +103,40 @@ class DayApp:
         return (self.page.width or 1280) >= 1000
 
     def _month_name(self, m):
-        return (MONTHS_EN if self.lang == "en" else MONTHS_RU)[m]
+        return (MONTHS_EN if self.lang == 'en' else MONTHS_RU)[m]
 
     def _weekday_full(self, d):
-        return (WEEKDAYS_EN if self.lang == "en" else WEEKDAYS_RU)[d.weekday()]
+        return (WEEKDAYS_EN if self.lang == 'en' else WEEKDAYS_RU)[d.weekday()]
 
     def _weekday_names(self):
-        return WEEKDAY_SHORT_EN if self.lang == "en" else WEEKDAY_SHORT_RU
+        return WEEKDAY_SHORT_EN if self.lang == 'en' else WEEKDAY_SHORT_RU
 
     def _resolve_dark(self):
-        if self.theme_pref == "system":
+        if self.theme_pref == 'system':
             return self.page.platform_brightness == ft.Brightness.DARK
-        return self.theme_pref != "light"
+        return self.theme_pref != 'light'
 
     def _setup_page(self):
         p = self.page
-        p.title = "Mue · личное пространство"
+        p.title = 'Mue · личное пространство'
         p.padding = 0
         p.spacing = 0
-        p.theme = ft.Theme(font_family="Roboto", color_scheme_seed="#80BCD9")
-        p.dark_theme = ft.Theme(font_family="Roboto", color_scheme_seed="#A969FF")
+        p.theme = ft.Theme(font_family='Roboto', color_scheme_seed='#80BCD9')
+        p.dark_theme = ft.Theme(font_family='Roboto', color_scheme_seed='#A969FF')
         p.window.min_width = 390
         p.window.min_height = 640
         p.window.width = 1440
         p.window.height = 900
         p.on_keyboard_event = self._keyboard
-        p.on_platform_brightness_change = lambda e: (
-            self.refresh() if self.theme_pref == "system" else None
-        )
+        p.on_platform_brightness_change = lambda e: self.refresh() if self.theme_pref == 'system' else None
 
     def refresh(self):
         self.state.navigation.sidebar_open = False
         self.state.navigation.editing_text = False
         self.dark = self._resolve_dark()
-        self.page.locale_configuration = ft.LocaleConfiguration(
-            supported_locales=[ft.Locale("ru", "RU"), ft.Locale("en", "US")],
-            current_locale=ft.Locale("en", "US")
-            if self.lang == "en"
-            else ft.Locale("ru", "RU"),
-        )
+        self.page.locale_configuration = ft.LocaleConfiguration(supported_locales=[ft.Locale('ru', 'RU'), ft.Locale('en', 'US')], current_locale=ft.Locale('en', 'US') if self.lang == 'en' else ft.Locale('ru', 'RU'))
         self.page.theme_mode = ft.ThemeMode.DARK if self.dark else ft.ThemeMode.LIGHT
-        self.page.bgcolor = self.C()["bg"]
+        self.page.bgcolor = self.C()['bg']
         self._content_host = ft.Container(expand=True)
         self._shell = self._build_shell()
         self.page.clean()
@@ -156,34 +150,28 @@ class DayApp:
         try:
             self._content_host.content = self._tab_content()
         except Exception as ex:
-            logger.exception("Could not build screen")
-            self._content_host.content = ft.Column(
-                [label(self, self.t("error_title"), 22), label(self, str(ex), 14)]
-            )
+            logger.exception('Could not build screen')
+            self._content_host.content = ft.Column([label(self, self.t('error_title'), 22), label(self, str(ex), 14)])
         self.page.update()
 
     def _tab_content(self):
         return self.navigation.content()
 
     def _switch(self, idx):
-        self.navigation.switch(idx)
-
-    def set_theme_pref(self, pref):
-        self.theme_pref = pref
-        self.db.set_setting("theme", pref)
-        self.refresh()
+        self.navigation.switch(idx) 
 
     def toggle_dashboard_edit(self, e=None):
         self.state.dashboard.editing = not self.state.dashboard.editing
         self.state.navigation.tab = 0
         self.refresh()
 
-    def _toggle_theme(self, e=None):
-        self.set_theme_pref("light" if self.dark else "dark")
+    def set_theme_pref(self, pref):
+        self.settings.set('theme', pref)
+        self.refresh()
 
     def _toggle_lang(self, e=None):
-        self.lang = "en" if self.lang == "ru" else "ru"
-        self.db.set_setting("lang", self.lang)
+        lang = 'en' if self.lang == 'ru' else 'ru'
+        self.settings.set('lang', lang)
         self.refresh()
 
     def _build_shell(self):
@@ -211,11 +199,11 @@ class DayApp:
         self.dialog_manager.confirm_delete(title, action)
 
     def _show_voice_feedback(self, text):
-        self._voice_text = str(text)
-        self._voice_status.value = self._voice_text
+        self.state.voice.feedback = str(text)
+        self._voice_status.value = self.state.voice.feedback
         self.page.update()
         if self.is_mobile():
-            self.toast(self._voice_text)
+            self.toast(self.state.voice.feedback)
 
     def _on_mic_click(self, e=None):
         open_voice_dialog(self)
@@ -223,9 +211,9 @@ class DayApp:
     def undo(self):
         if self.db.undo_delete():
             self._render_body()
-            self.toast("Действие отменено")
+            self.toast('Действие отменено')
         else:
-            self.toast("Нет действий для отмены")
+            self.toast('Нет действий для отмены')
 
     def _keyboard(self, e):
         handle_keyboard(self, e)
@@ -243,16 +231,22 @@ class DayApp:
     def focus_reset(self, minutes=None):
         self.focus_timer.reset(minutes)
         self._render_body()
-    
+
     def start_focus(self, minutes: int):
         self.focus_timer.reset(minutes)
         self.focus_timer.start()
         self._render_body()
 
+    @property
+    def theme_pref(self) -> str:
+        return self.settings.theme
+
+    @property
+    def lang(self) -> str:
+        return self.settings.lang
 
 def main(page):
     DayApp(page)
-
 
 def run():
     ft.app(target=main)

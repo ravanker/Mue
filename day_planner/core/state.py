@@ -35,12 +35,39 @@ class HabitsState:
 
 
 @dataclass
+class NotesState:
+    current_id: int | None = None
+    search: str = ""
+    scroll: float = 0.0
+    drafts: dict = field(default_factory=dict)
+
+
+@dataclass
+class ProfileState:
+    draft: dict | None = None
+
+
+@dataclass
+class VoiceState:
+    feedback: str = ""
+    event_draft: dict = field(default_factory=dict)
+    event_time: str | None = None
+
+
+@dataclass
+class SessionState:
+    alive: bool = True
+
+@dataclass
 class AppState:
     navigation: NavigationState
     calendar: CalendarState
     dashboard: DashboardState
     habits: HabitsState
-
+    notes: NotesState = field(default_factory=NotesState)
+    profile: ProfileState = field(default_factory=ProfileState)
+    voice: VoiceState = field(default_factory=VoiceState)
+    session: SessionState = field(default_factory=SessionState)
     @classmethod
     def create(
         cls,

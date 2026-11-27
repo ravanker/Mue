@@ -55,3 +55,43 @@ def test_dashboard_state():
     assert state.dashboard.editing is True
     assert state.dashboard.page == 2
     assert state.dashboard.todo_filter == "done"
+
+def test_notes_state():
+    state = AppState.create(date.today())
+
+    state.notes.current_id = 5
+    state.notes.search = "Meeting"
+
+    assert state.notes.current_id == 5
+    assert state.notes.search == "Meeting"
+
+
+def test_voice_state():
+    state = AppState.create(date.today())
+
+    state.voice.event_draft["title"] = "Meeting"
+    state.voice.event_time = "12:00"
+
+    assert state.voice.event_draft["title"] == "Meeting"
+    assert state.voice.event_time == "12:00"
+
+
+def test_independent_drafts():
+    first = AppState.create(date.today())
+    second = AppState.create(date.today())
+
+    first.voice.event_draft["title"] = "Meeting"
+    first.notes.drafts[1] = "Note"
+
+    assert not second.voice.event_draft
+    assert not second.notes.drafts
+
+
+def test_session_state():
+    state = AppState.create(date.today())
+
+    assert state.session.alive is True
+
+    state.session.alive = False
+
+    assert state.session.alive is False

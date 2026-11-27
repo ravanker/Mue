@@ -7,7 +7,7 @@ import threading
 import wave
 from collections.abc import Callable
 from typing import Any
-
+import logging
 try:
     import numpy as np  # noqa: F401
     import sounddevice as sd
@@ -37,7 +37,7 @@ except ImportError:
 SAMPLE_RATE = 16000
 LISTEN_SECONDS = 5
 
-
+logger = logging.getLogger(__name__)
 class Mue:
     WAKE = ("mue", "мью", "мю")
 
@@ -51,6 +51,7 @@ class Mue:
                 self._engine = pyttsx3.init()
                 self._engine.setProperty("rate", 175)
             except Exception:
+                logger.exception("Could not initialize TTS engine")
                 self._engine = None
 
     def speak(self, text: str) -> None:
