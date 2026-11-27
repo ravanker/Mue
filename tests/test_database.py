@@ -143,3 +143,69 @@ def test_database_initialization():
 
     finally:
         db.close()
+
+
+def test_demo_seed():
+    db = Database(":memory:")
+
+    try:
+        assert db.get_setting("demo_seeded") == "v2"
+        assert len(db.get_todos()) == 12
+        assert len(db.get_notes()) == 8
+        assert len(db.get_habits()) == 6
+
+    finally:
+        db.close()
+
+
+def test_seed_does_not_duplicate(tmp_path):
+    path = tmp_path / "test.db"
+
+    db = Database(path)
+
+    try:
+        notes_count = len(db.get_notes())
+        tasks_count = len(db.get_todos())
+        habits_count = len(db.get_habits())
+
+    finally:
+        db.close()
+
+    db = Database(path)
+
+    try:
+        assert len(db.get_notes()) == notes_count
+        assert len(db.get_todos()) == tasks_count
+        assert len(db.get_habits()) == habits_count
+
+    finally:
+        db.close()
+
+
+def test_seed_preserves_existing_data(tmp_path):
+    path = tmp_path / "existing.db"
+    conn = connect(path)
+
+    try:
+        initialize_schema(conn, path)
+
+        conn.execute(
+            "INSERT INTO notes(title, content) VALUES (?, ?)",
+            ("User note", "Personal content"),
+        )
+        conn.commit()
+
+    finally:
+        conn.close()
+
+    db = Database(path)
+
+    try:
+        notes = db.get_notes()
+
+        assert len(notes) == 1
+        assert notes[0]["title"] == "User note"
+        assert db.get_setting("demo_seeded") == "existing"
+
+    finally:
+        db.close()
