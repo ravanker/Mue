@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import asyncio
 import logging
-from datetime import date
 
 import flet as ft
 
@@ -15,13 +13,14 @@ from .constants import (
     WEEKDAYS_EN,
     WEEKDAYS_RU,
 )
+from .core.background import BackgroundTasks
 from .core.keyboard import handle_keyboard
+from .core.navigation import Navigation
 from .database import Database
 from .services.focus import FocusTimer
 from .theme import colors
-from .views import build_calendar, build_habits, build_notes, build_today
 from .views.dialogs import DialogManager
-from .views.settings import build_settings
+from .views.notifications import show_reminder
 from .views.shell import AppShell
 from .views.ui import label
 from .voice import Mue
@@ -40,8 +39,8 @@ class DayApp:
         self.editing_text = False
         self.dialog_manager = DialogManager(self)
         self._dialogs = self.dialog_manager.dialogs
-        self._reminder_tick = 0
         self.tab = 0
+        self.navigation = Navigation(self)
         self.active_tags = set()
         self.dashboard_edit = False
         self.live_data = {}
@@ -67,13 +66,13 @@ class DayApp:
         self._alive = True
         self.mue = Mue(self)
         self.shell = AppShell(self)
-
+        self.background = BackgroundTasks(self)
         self._setup_page()
         self.refresh()
         page.on_resized = lambda e: self.refresh()
         page.on_disconnect = lambda e: setattr(self, "_alive", False)
         page.on_connect = lambda e: setattr(self, "_alive", True)
-        page.run_task(self._clock)
+        page.run_task(self.background.run)
         from .live_data import refresh_live
 
         page.run_task(refresh_live, self)
@@ -166,13 +165,10 @@ class DayApp:
         self.page.update()
 
     def _tab_content(self):
-        return [build_today, build_calendar, build_habits, build_notes, build_settings][
-            self.tab
-        ](self)
+        return self.navigation.content()
 
     def _switch(self, idx):
-        self.tab = idx
-        self.refresh()
+        self.navigation.switch(idx)
 
     def set_theme_pref(self, pref):
         self.theme_pref = pref
@@ -191,6 +187,7 @@ class DayApp:
         self.lang = "en" if self.lang == "ru" else "ru"
         self.db.set_setting("lang", self.lang)
         self.refresh()
+
     def _build_shell(self):
         return self.shell.build()
 
@@ -202,7 +199,7 @@ class DayApp:
 
     def _bottom_nav(self):
         return self.shell.bottom_nav()
-    
+
     def open_dialog(self, dialog):
         self.dialog_manager.open(dialog)
 
@@ -292,35 +289,7 @@ class DayApp:
         handle_keyboard(self, e)
 
     def reminder_notice(self, record, text):
-        def open_item(e):
-            if record["entity"] == "event":
-                ds = record["occurrence"]
-                ex = self.db.conn.execute(
-                    "SELECT payload FROM event_exceptions WHERE series_id=? AND original_date=?",
-                    (record["entity_id"], ds),
-                ).fetchone()
-                if ex:
-                    import json
-
-                    ds = json.loads(ex[0]).get("date", ds)
-                self.selected_day = ds
-                self.cal_month = date.fromisoformat(ds).replace(day=1)
-                self._switch(1)
-            elif record["entity"] == "habit":
-                self._switch(2)
-            else:
-                from .views.task_editor import edit_task
-
-                row = next(
-                    (r for r in self.db.get_todos() if r["id"] == record["entity_id"]),
-                    None,
-                )
-                if row:
-                    edit_task(self, row=row)
-
-        self.page.open(
-            ft.SnackBar(content=ft.Text(text), action="Открыть", on_action=open_item)
-        )
+        show_reminder(self, record, text)
 
     def focus_seconds(self):
         return self.focus_timer.seconds()
@@ -332,55 +301,6 @@ class DayApp:
     def focus_reset(self, minutes=None):
         self.focus_timer.reset(minutes)
         self._render_body()
-
-    async def _clock(self):
-        while True:
-            await asyncio.sleep(1)
-            if not self._alive:
-                continue
-            self._reminder_tick += 1
-            if self._reminder_tick >= 20:
-                self._reminder_tick = 0
-                try:
-                    from .reminders import dispatch, sync
-
-                    reminder_db = (
-                        Database(self.db.path)
-                        if str(self.db.path) != ":memory:"
-                        else self.db
-                    )
-                    try:
-                        sync(reminder_db)
-                        dispatch(
-                            reminder_db,
-                            self.toast,
-                            on_notification=self.reminder_notice,
-                        )
-                    finally:
-                        if reminder_db is not self.db:
-                            reminder_db.conn.close()
-                except Exception:
-                    logger.exception("Reminder dispatch failed")
-            if self.focus_timer.tick():
-                self.toast(
-                    self.w(
-                        "Фокус-сессия завершена. Сделайте перерыв.",
-                        "Focus session complete. Take a break.",
-                    )
-                )
-                self._render_body()
-                continue
-
-            if self.focus_timer.running:
-                sec = self.focus_timer.seconds()
-
-                if self._timer_control is not None:
-                    self._timer_control.value = f"{sec // 60:02}:{sec % 60:02}"
-                    self._timer_control.update()
-
-                if self._timer_ring is not None:
-                    self._timer_ring.value = self.focus_timer.progress
-                    self._timer_ring.update()
 
 
 def main(page):

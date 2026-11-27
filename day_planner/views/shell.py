@@ -127,9 +127,7 @@ class AppShell:
 
         return ft.Container(
             height=76,
-            padding=ft.padding.symmetric(
-                horizontal=20 if app.is_mobile() else 28
-            ),
+            padding=ft.padding.symmetric(horizontal=20 if app.is_mobile() else 28),
             content=ft.Row(
                 [
                     ft.Icon(
