@@ -1,12 +1,14 @@
-import sqlite3
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .constants import LEGEND
 from .db.connection import DB_PATH, connect
 from .db.migrations import initialize_schema
-from .storage import StorageFeatures
+from .db.repositories.notes import NotesRepository
+from .db.repositories.settings import SettingsRepository
 from .db.seed import seed_if_empty
+from .storage import StorageFeatures
+
 
 class Database(StorageFeatures):
     def __init__(self, path: str | Path = DB_PATH):
@@ -18,6 +20,9 @@ class Database(StorageFeatures):
 
             self.undo_stack = []
 
+            self.settings = SettingsRepository(self.conn)
+            self.notes = NotesRepository(self.conn)
+
             seed_if_empty(self)
             self.ensure_task_occurrences()
 
@@ -25,19 +30,14 @@ class Database(StorageFeatures):
             self.conn.close()
             raise
 
+
     # ── settings ────────────────────────────────
+
     def get_setting(self, key, default=None):
-        row = self.conn.execute(
-            "SELECT value FROM settings WHERE key = ?", (key,)
-        ).fetchone()
-        return row["value"] if row else default
+        return self.settings.get(key, default)
 
     def set_setting(self, key, value):
-        self.conn.execute(
-            "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
-            (key, value),
-        )
-        self.conn.commit()
+        self.settings.set(key, value)
 
     # ── todos ───────────────────────────────────
     def get_todos(self):
@@ -176,41 +176,18 @@ class Database(StorageFeatures):
         return counts
 
     # ── notes ───────────────────────────────────
+
     def get_notes(self, query=""):
-        if query:
-            q = f"%{query}%"
-            return self.conn.execute(
-                """SELECT id, title, content, updated_at FROM notes
-                   WHERE deleted_at IS NULL AND (title LIKE ? OR content LIKE ?)
-                   ORDER BY updated_at DESC""",
-                (q, q),
-            ).fetchall()
-        return self.conn.execute(
-            "SELECT id, title, content, updated_at FROM notes WHERE deleted_at IS NULL ORDER BY updated_at DESC"
-        ).fetchall()
+        return self.notes.get_all(query)
 
     def get_note(self, note_id):
-        return self.conn.execute(
-            "SELECT id, title, content, updated_at FROM notes WHERE deleted_at IS NULL AND id = ?",
-            (note_id,),
-        ).fetchone()
+        return self.notes.get(note_id)
 
     def add_note(self, title="New note", content=""):
-        now = datetime.now().isoformat()
-        cur = self.conn.execute(
-            "INSERT INTO notes (title, content, updated_at) VALUES (?, ?, ?)",
-            (title, content, now),
-        )
-        self.conn.commit()
-        return cur.lastrowid
+        return self.notes.add(title, content)
 
     def update_note(self, note_id, title, content):
-        now = datetime.now().isoformat()
-        self.conn.execute(
-            "UPDATE notes SET title = ?, content = ?, updated_at = ? WHERE id = ?",
-            (title, content, now, note_id),
-        )
-        self.conn.commit()
+        self.notes.update(note_id, title, content)
 
     # ── habits ──────────────────────────────────
     def get_habits(self, include_archived=False):
