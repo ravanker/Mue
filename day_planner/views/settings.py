@@ -215,9 +215,7 @@ def build_settings(app):
         preference("timezone", zone_name)
 
     def missed(e):
-        rows = app.db.conn.execute(
-            "SELECT title,due_utc FROM reminders WHERE state='missed' ORDER BY due_utc DESC LIMIT 50"
-        ).fetchall()
+        rows = app.db.get_missed_reminders()
         dialog = ft.AlertDialog(
             title=label(app, "Пропущенные напоминания", 20, bold=True),
             content=ft.Container(

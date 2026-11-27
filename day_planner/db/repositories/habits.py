@@ -175,3 +175,13 @@ class HabitsRepository:
             self.is_habit_done(hid, (start + timedelta(days=i)).isoformat())
             for i in range(7)
         )
+
+    def get_log(self, hid, ds):
+        return self.conn.execute(
+            """
+            SELECT value, target_snapshot
+            FROM habit_logs
+            WHERE habit_id=? AND date=?
+            """,
+            (hid, ds),
+        ).fetchone()

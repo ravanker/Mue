@@ -3,6 +3,8 @@
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
 
+from ...services.recurrence import occurs_on
+
 
 class TasksRepository:
     def __init__(self, conn: sqlite3.Connection, today, get_setting):
@@ -165,14 +167,8 @@ class TasksRepository:
                 d = max(start, original)
                 while d <= end:
                     repeat = template["repeat"]
-                    delta = (d - original).days
-                    occurs = (
-                        repeat == "daily"
-                        or (repeat == "weekdays" and d.weekday() < 5)
-                        or (repeat == "weekly" and delta % 7 == 0)
-                        or (repeat == "monthly" and d.day == original.day)
-                    )
-                    if occurs:
+
+                    if repeat and occurs_on(original, d, repeat):
                         ds = d.isoformat()
                         at = (
                             datetime.fromisoformat(ds + "T" + template["local_time"])

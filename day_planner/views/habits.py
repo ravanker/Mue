@@ -110,10 +110,7 @@ def build_habits(app):
             done = (h["id"], ds) in logs
             if done:
                 count += 1
-            log = app.db.conn.execute(
-                "SELECT value,target_snapshot FROM habit_logs WHERE habit_id=? AND date=?",
-                (h["id"], ds),
-            ).fetchone()
+            log = app.db.get_habit_log(h["id"], ds)
             value = log[0] if log else 0
             target = log[1] if log else app.db.habit_config(h["id"], ds)["target"]
             scheduled = app.db.habit_due(h["id"], ds)
@@ -375,9 +372,7 @@ def mark_habit(app, hid, ds):
         app.db.toggle_habit(hid, ds)
         app._render_body()
         return
-    old = app.db.conn.execute(
-        "SELECT value FROM habit_logs WHERE habit_id=? AND date=?", (hid, ds)
-    ).fetchone()
+    old = app.db.get_habit_log(hid, ds)
     value = field(
         app,
         f"Количество · {h['unit']} (цель {h['target']:g})",

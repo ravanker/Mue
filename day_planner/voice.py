@@ -175,9 +175,7 @@ class Mue:
                 dict(r)
                 for r in self.app.db._all_events()
                 if intent.title.casefold() in r["title"].casefold()
-                and self.app.db.conn.execute(
-                    "SELECT deleted_at FROM events WHERE id=?", (r["id"],)
-                ).fetchone()[0]
+                and self.app.db.is_event_active(r["id"])
                 is None
             ]
             if len(matches) != 1:

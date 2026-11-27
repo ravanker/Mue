@@ -6,9 +6,11 @@ from .db.migrations import initialize_schema
 from .db.repositories.events import EventsRepository
 from .db.repositories.habits import HabitsRepository
 from .db.repositories.notes import NotesRepository
+from .db.repositories.reminders import RemindersRepository
 from .db.repositories.settings import SettingsRepository
 from .db.repositories.tasks import TasksRepository
 from .db.seed import seed_if_empty
+from .db.undo import UndoManager
 from .storage import StorageFeatures
 
 
@@ -20,14 +22,27 @@ class Database(StorageFeatures):
         try:
             initialize_schema(self.conn, self.path)
 
-            self.undo_stack = []
+            self.undo_manager = UndoManager(self.conn)
 
             self.settings = SettingsRepository(self.conn)
             self.notes = NotesRepository(self.conn)
 
-            self.tasks = TasksRepository(self.conn, self.today, self.get_setting)
-            self.events = EventsRepository(self.conn, self.snapshot)
-            self.habits = HabitsRepository(self.conn, self.today)
+            self.tasks = TasksRepository(
+                self.conn,
+                self.today,
+                self.get_setting,
+            )
+
+            self.events = EventsRepository(
+                self.conn,
+                self.snapshot,
+            )
+
+            self.habits = HabitsRepository(
+                self.conn,
+                self.today,
+            )
+            self.reminders = RemindersRepository(self.conn)
 
             seed_if_empty(self)
             self.ensure_task_occurrences()
@@ -35,6 +50,7 @@ class Database(StorageFeatures):
         except Exception:
             self.conn.close()
             raise
+
 
 
     # ── settings ────────────────────────────────
@@ -162,3 +178,28 @@ class Database(StorageFeatures):
 
     def habit_week_count(self, hid, day=None):
         return self.habits.habit_week_count(hid, day)
+
+    def get_event_base_date(self, event_id):
+        return self.events.get_base_date(event_id)
+
+
+    def set_event_reminder(self, event_id, minutes):
+        self.events.set_reminder(event_id, minutes)
+
+
+    def resolve_event_date(self, event_id, ds):
+        return self.events.resolve_occurrence_date(
+            event_id, ds
+        )
+
+
+    def is_event_active(self, event_id):
+        return self.events.is_active(event_id)
+
+
+    def get_habit_log(self, hid, ds):
+        return self.habits.get_log(hid, ds)
+
+
+    def get_missed_reminders(self, limit=50):
+        return self.reminders.get_missed(limit)

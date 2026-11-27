@@ -241,9 +241,7 @@ def open_event_dialog(app, event_row, date_str):
             )
         else:
             if editing:
-                base = app.db.conn.execute(
-                    "SELECT date FROM events WHERE id=?", (data["id"],)
-                ).fetchone()[0]
+                base = app.db.get_event_base_date(data["id"])
                 # When editing a later occurrence, keep series start unless the date was changed.
                 series_date = (
                     (
@@ -275,11 +273,7 @@ def open_event_dialog(app, event_row, date_str):
                 eid = app.db.add_event(
                     d, parsed, name, tag_value["value"], rec, end, **kwargs
                 )
-            with app.db.conn:
-                app.db.conn.execute(
-                    "UPDATE events SET reminder_minutes=? WHERE id=?",
-                    (reminder_value, eid),
-                )
+            app.db.set_event_reminder(eid, reminder_value)
         app.state.calendar.selected_day = d
         app.state.calendar.month = date.fromisoformat(d).replace(day=1)
         app._close_dialog(dialog)

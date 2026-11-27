@@ -6,6 +6,7 @@ import sqlite3
 from datetime import date, datetime, timedelta
 
 from ...constants import LEGEND
+from ...services.recurrence import occurs_on
 
 
 class EventsRepository:
@@ -13,37 +14,41 @@ class EventsRepository:
         self.conn = conn
         self.snapshot = snapshot
 
+    
     @staticmethod
     def _occurs_on(event, target: date) -> bool:
-        """Check if event occurs on target date (date object, not string)."""
         try:
-            start = datetime.strptime(event["date"], "%Y-%m-%d").date()
+            start = datetime.strptime(
+                event["date"], "%Y-%m-%d"
+            ).date()
         except (ValueError, TypeError):
             return False
 
-        if not event["recurrence"]:
+        repeat = event["recurrence"]
+
+        if not repeat:
             return start == target
 
-        if target < start:
+        if repeat not in ("daily", "weekly", "monthly"):
             return False
 
-        end_raw = event["recurrence_end"]
-        if end_raw:
+        end = None
+
+        if event["recurrence_end"]:
             try:
-                if target > datetime.strptime(end_raw, "%Y-%m-%d").date():
-                    return False
+                end = datetime.strptime(
+                    event["recurrence_end"],
+                    "%Y-%m-%d",
+                ).date()
             except ValueError:
                 pass
 
-        delta = (target - start).days
-        rec = event["recurrence"]
-        if rec == "daily":
-            return True
-        if rec == "weekly":
-            return delta % 7 == 0
-        if rec == "monthly":
-            return start.day == target.day
-        return False
+        return occurs_on(
+            start,
+            target,
+            repeat,
+            end,
+        )
 
     @staticmethod
     def _matches_filters(row, tag_filter, query: str) -> bool:
@@ -206,3 +211,49 @@ class EventsRepository:
             + timedelta(minutes=r["duration"])
             > start
         ]
+    
+    def get_base_date(self, event_id):
+        row = self.conn.execute(
+            "SELECT date FROM events WHERE id=?",
+            (event_id,),
+        ).fetchone()
+
+        if row is None:
+            raise ValueError("Событие не найдено")
+
+        return row[0]
+
+
+    def set_reminder(self, event_id, minutes):
+        with self.conn:
+            self.conn.execute(
+                "UPDATE events "
+                "SET reminder_minutes=? WHERE id=?",
+                (minutes, event_id),
+            )
+
+
+    def resolve_occurrence_date(self, event_id, ds):
+        row = self.conn.execute(
+            """
+            SELECT payload
+            FROM event_exceptions
+            WHERE series_id=? AND original_date=?
+            """,
+            (event_id, ds),
+        ).fetchone()
+
+        if row:
+            return json.loads(row[0]).get("date", ds)
+
+        return ds
+
+
+    def is_active(self, event_id):
+        row = self.conn.execute(
+            "SELECT deleted_at FROM events WHERE id=?",
+            (event_id,),
+        ).fetchone()
+
+        return row is not None and row[0] is None
+

@@ -399,3 +399,109 @@ def test_habit_delete_and_undo(db):
         row["id"] == hid
         for row in db.get_habits()
     )
+
+def test_event_reminder(db):
+    ds = db.today().isoformat()
+
+    eid = db.add_event(
+        ds, "12:00", "Reminder test", "Work"
+    )
+
+    db.set_event_reminder(eid, 15)
+
+    event = next(
+        r for r in db.get_events_for_date(ds)
+        if r["id"] == eid
+    )
+
+    assert event["reminder_minutes"] == 15
+
+
+def test_event_base_date(db):
+    ds = db.today().isoformat()
+
+    eid = db.add_event(
+        ds, "10:00", "Base date", "Work"
+    )
+
+    assert db.get_event_base_date(eid) == ds
+
+
+def test_resolve_event_date(db):
+    start = db.today()
+    ds = start.isoformat()
+
+    moved = (
+        start + timedelta(days=1)
+    ).isoformat()
+
+    eid = db.add_event(
+        ds, "10:00", "Moved event", "Work"
+    )
+
+    db.set_exception(
+        eid, ds, {"date": moved}
+    )
+
+    assert db.resolve_event_date(eid, ds) == moved
+
+
+def test_habit_log(db):
+    hid = db.add_habit("Habit log")
+    ds = db.today().isoformat()
+
+    db.set_habit_value(hid, ds, 1)
+
+    log = db.get_habit_log(hid, ds)
+
+    assert log is not None
+    assert log["value"] == 1
+
+
+def test_event_active(db):
+    eid = db.add_event(
+        db.today().isoformat(),
+        "12:00",
+        "Active event",
+        "Work",
+    )
+
+    assert db.is_event_active(eid)
+
+    db.delete_event(eid)
+
+    assert not db.is_event_active(eid)
+
+    db.undo_delete()
+
+    assert db.is_event_active(eid)
+
+
+def test_empty_undo(db):
+    assert db.undo_delete() is False
+
+
+def test_missed_reminders(db):
+    with db.conn:
+        db.conn.execute(
+            """
+            INSERT INTO reminders(
+                entity, entity_id, occurrence,
+                due_utc, title, state
+            )
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "event",
+                1,
+                "2026-11-27",
+                "2026-11-27T10:00:00+00:00",
+                "Missed event",
+                "missed",
+            ),
+        )
+
+    rows = db.get_missed_reminders()
+
+    assert len(rows) == 1
+    assert rows[0]["title"] == "Missed event"
