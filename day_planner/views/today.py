@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 import flet as ft
 
-from ..constants import LEGEND, fmt_date, parse_date
+from ..constants import LEGEND, fmt_date
 from ..dashboard import compose
+from .event_editor import open_event_dialog
 from .ui import (
-    advanced,
     empty,
-    field,
-    form_body,
     icon_button,
     label,
     primary,
     scroll_items,
     widget,
 )
-from .event_editor import open_event_dialog
+
 
 def event_row(app, row, show_date=False):
     C = app.C()
@@ -486,5 +484,3 @@ def build_today(app):
 
 from .task_editor import edit_task as _add_todo_dialog
 from .task_editor import task_list
-
-

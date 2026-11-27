@@ -1,4 +1,3 @@
-
 """Independent focus timer service."""
 
 import math

@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
-import time
 from datetime import date
 
 import flet as ft
@@ -17,16 +15,19 @@ from .constants import (
     WEEKDAYS_EN,
     WEEKDAYS_RU,
 )
+from .core.keyboard import handle_keyboard
 from .database import Database
+from .services.focus import FocusTimer
 from .theme import accent_gradient, card_gradient, colors, glow_shadow, soft_bg_gradient
 from .views import build_calendar, build_habits, build_notes, build_today
+from .views.dialogs import DialogManager
 from .views.settings import build_settings
 from .views.ui import icon_button, label
 from .voice import Mue
-from .views.event_editor import open_event_dialog
-from .services.focus import FocusTimer
 
 logger = logging.getLogger(__name__)
+
+
 class DayApp:
     def __init__(self, page: ft.Page, db=None):
         self.page = page
@@ -36,7 +37,8 @@ class DayApp:
         self.lang: str = self.db.get_setting("lang", "ru") or "ru"
         self.calendar_mode = self.db.get_setting("calendar_mode", "month")
         self.editing_text = False
-        self._dialogs = []
+        self.dialog_manager = DialogManager(self)
+        self._dialogs = self.dialog_manager.dialogs
         self._reminder_tick = 0
         self.tab = 0
         self.active_tags = set()
@@ -84,7 +86,6 @@ class DayApp:
     def fs(self, value):
         scale = self.db.get_setting("text_scale", "1")
         return value * float(scale if scale is not None else "1")
-
 
     def neon(self):
         intensity = self.db.get_setting("neon", "0.7")
@@ -402,76 +403,16 @@ class DayApp:
         )
 
     def open_dialog(self, dialog):
-        dialog.bgcolor = self.C()["surface"]
-        dialog.modal = True
-        dialog.shape = ft.RoundedRectangleBorder(radius=24)
-
-        def style(control):
-            if isinstance(control, ft.Dropdown):
-                control.bgcolor = self.C()["surface_2"]
-                control.border_color = self.C()["border"]
-                control.border_radius = 12
-                control.color = self.C()["text"]
-            for child in control._get_children():
-                style(child)
-
-        style(dialog)
-        self._dialogs.append(dialog)
-        self.page.open(dialog)
+        self.dialog_manager.open(dialog)
 
     def _close_dialog(self, dialog):
-        self.editing_text = False
-        if dialog in self._dialogs:
-            self._dialogs.remove(dialog)
-        self.page.close(dialog)
+        self.dialog_manager.close(dialog)
 
     def toast(self, text, action=None, on_action=None):
-        self.page.open(
-            ft.SnackBar(
-                content=label(self, text, 14),
-                bgcolor=self.C()["elevated"],
-                behavior=ft.SnackBarBehavior.FLOATING,
-                shape=ft.RoundedRectangleBorder(radius=16),
-                action=action,
-                action_color=self.C()["accent_2"],
-                on_action=on_action,
-                margin=ft.margin.all(16),
-                elevation=5,
-            )
-        )
+        self.dialog_manager.toast(text, action, on_action)
 
     def confirm_delete(self, title, action):
-        def remove(e):
-            self._close_dialog(dialog)
-            action()
-            self._render_body()
-            if self.db.undo_stack:
-                self.toast("Удалено", "Отменить", lambda e: self.undo())
-
-        dialog = ft.AlertDialog(
-            modal=True,
-            title=label(self, title, 20, bold=True),
-            content=label(
-                self,
-                self.w(
-                    "Удалить выбранную запись? Удаление записи можно отменить через Ctrl+Z.",
-                    "Delete the selected record? Use Ctrl+Z to undo record deletion.",
-                ),
-            ),
-            bgcolor=self.C()["surface"],
-            shape=ft.RoundedRectangleBorder(radius=24),
-            actions=[
-                ft.TextButton(
-                    self.t("cancel"), on_click=lambda e: self._close_dialog(dialog)
-                ),
-                ft.TextButton(
-                    self.t("delete"),
-                    style=ft.ButtonStyle(color=self.C()["danger"]),
-                    on_click=remove,
-                ),
-            ],
-        )
-        self.open_dialog(dialog)
+        self.dialog_manager.confirm_delete(title, action)
 
     def _show_voice_feedback(self, text):
         self._voice_text = str(text)
@@ -547,39 +488,11 @@ class DayApp:
             self.toast("Нет действий для отмены")
 
     def _keyboard(self, e):
-        key = e.key.lower()
-        if key == "escape" and self._dialogs:
-            self._close_dialog(self._dialogs[-1])
-            return
-        if self._dialogs or self.editing_text:
-            return
-        if e.ctrl and key in ("1", "2", "3", "4"):
-            self._switch(int(key) - 1)
-        elif e.ctrl and key == "n":
-            if self.tab == 1:
-                from .views.today import open_event_dialog
-
-                open_event_dialog(self, None, self.selected_day)
-            elif self.tab == 2:
-                from .views.habits import _habit_dialog
-
-                _habit_dialog(self)
-            elif self.tab == 3:
-                self.current_note_id = self.db.add_note(
-                    self.t("new_note") or self.w("Новая заметка", "New note"),
-                    "",
-                )
-                self._render_body()
-            else:
-                from .views.task_editor import edit_task
-
-                edit_task(self)
-        elif e.ctrl and key == "z":
-            self.undo()
+        handle_keyboard(self, e)
 
     def reminder_notice(self, record, text):
         def open_item(e):
-            if record["entity"]  == "event":
+            if record["entity"] == "event":
                 ds = record["occurrence"]
                 ex = self.db.conn.execute(
                     "SELECT payload FROM event_exceptions WHERE series_id=? AND original_date=?",
@@ -661,9 +574,7 @@ class DayApp:
                 sec = self.focus_timer.seconds()
 
                 if self._timer_control is not None:
-                    self._timer_control.value = (
-                        f"{sec // 60:02}:{sec % 60:02}"
-                    )
+                    self._timer_control.value = f"{sec // 60:02}:{sec % 60:02}"
                     self._timer_control.update()
 
                 if self._timer_ring is not None:

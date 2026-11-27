@@ -14,6 +14,7 @@ from .ui import (
     primary,
 )
 
+
 def open_event_dialog(app, event_row, date_str):
     C = app.C()
     editing = event_row is not None
@@ -200,12 +201,7 @@ def open_event_dialog(app, event_row, date_str):
             until.error_text = app.w(
                 "Дата окончания не раньше начала", "End date must not precede start"
             )
-        if (
-            d is None
-            or not name
-            or parsed is None
-            or until.error_text
-        ):
+        if d is None or not name or parsed is None or until.error_text:
             err.value = app.w("Исправьте отмеченные поля", "Fix the highlighted fields")
             if until.error_text:
                 extra.controls[1].visible = True

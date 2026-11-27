@@ -5,8 +5,9 @@ from datetime import date, timedelta
 import flet as ft
 
 from ..constants import fmt_date
-from .ui import icon_button, label
 from .event_editor import open_event_dialog
+from .ui import icon_button, label
+
 
 def build_timeline(app):
     selected = date.fromisoformat(app.selected_day)
