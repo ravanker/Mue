@@ -3,98 +3,27 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from .constants import LEGEND
+from .db.connection import DB_PATH, connect
+from .db.migrations import initialize_schema
 from .storage import StorageFeatures
-
-DB_PATH = Path(__file__).resolve().parent.parent / "day_planner.db"
 
 
 class Database(StorageFeatures):
     def __init__(self, path: str | Path = DB_PATH):
         self.path = path
-        self.conn = sqlite3.connect(path, check_same_thread=False)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode=WAL")
-        self.conn.execute("PRAGMA foreign_keys=ON")
-        self.backup_before_migration()
-        self._create_tables()
-        self._migrate()
-        self.upgrade_schema()
-        self._seed_if_empty()
-        self.ensure_task_occurrences()
+        self.conn = connect(path)
 
-    # ── schema ──────────────────────────────────
-    def _create_tables(self):
-        self.conn.executescript("""
-            CREATE TABLE IF NOT EXISTS todos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                text TEXT NOT NULL,
-                done INTEGER NOT NULL DEFAULT 0,
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP
-            );
+        try:
+            initialize_schema(self.conn, self.path)
 
-            CREATE TABLE IF NOT EXISTS events (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                date TEXT NOT NULL,
-                time TEXT NOT NULL,
-                title TEXT NOT NULL,
-                tag TEXT NOT NULL,
-                recurrence TEXT DEFAULT NULL,
-                recurrence_end TEXT DEFAULT NULL
-            );
+            self.undo_stack = []
 
-            CREATE TABLE IF NOT EXISTS notes (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                content TEXT DEFAULT '',
-                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
-            );
+            self._seed_if_empty()
+            self.ensure_task_occurrences()
 
-            CREATE TABLE IF NOT EXISTS settings (
-                key TEXT PRIMARY KEY,
-                value TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS habits (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                title TEXT NOT NULL,
-                color TEXT NOT NULL DEFAULT '#60A5FA',
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                archived INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS habit_logs (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                habit_id INTEGER NOT NULL,
-                date TEXT NOT NULL,
-                UNIQUE(habit_id, date),
-                FOREIGN KEY (habit_id) REFERENCES habits(id) ON DELETE CASCADE
-            );
-
-            CREATE INDEX IF NOT EXISTS idx_events_date ON events(date);
-            CREATE INDEX IF NOT EXISTS idx_notes_updated ON notes(updated_at DESC);
-            CREATE INDEX IF NOT EXISTS idx_habit_logs_date ON habit_logs(date);
-            CREATE INDEX IF NOT EXISTS idx_habit_logs_habit ON habit_logs(habit_id);
-        """)
-        self.conn.commit()
-
-    def _migrate(self):
-        cols = {r[1] for r in self.conn.execute("PRAGMA table_info(events)").fetchall()}
-        if "recurrence" not in cols:
-            self.conn.execute(
-                "ALTER TABLE events ADD COLUMN recurrence TEXT DEFAULT NULL"
-            )
-        if "recurrence_end" not in cols:
-            self.conn.execute(
-                "ALTER TABLE events ADD COLUMN recurrence_end TEXT DEFAULT NULL"
-            )
-        for name, definition in (
-            ("duration", "INTEGER NOT NULL DEFAULT 60"),
-            ("location", "TEXT NOT NULL DEFAULT ''"),
-            ("description", "TEXT NOT NULL DEFAULT ''"),
-        ):
-            if name not in cols:
-                self.conn.execute(f"ALTER TABLE events ADD COLUMN {name} {definition}")
-        self.conn.commit()
+        except Exception:
+            self.conn.close()
+            raise
 
     def _seed_if_empty(self):
         if self.get_setting("demo_seeded"):

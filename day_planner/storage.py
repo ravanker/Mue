@@ -7,6 +7,7 @@ import sqlite3
 from abc import ABC, abstractmethod
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import Any, Literal
 
 
 def next_date(value, repeat):
@@ -19,9 +20,25 @@ def next_date(value, repeat):
     return date(y, m, min(d.day, calendar.monthrange(y, m)[1])).isoformat()
 
 
+DeleteEntry = tuple[
+    str,
+    list[tuple[int, str | None, int | None]],
+]
+
+SnapshotEntry = tuple[
+    Literal["snapshot"],
+    str,
+    list[dict[str, Any]],
+    str,
+    Any,
+]
+
+
 class StorageFeatures(ABC):
     conn: sqlite3.Connection
     path: str | Path
+
+    undo_stack: list[DeleteEntry | SnapshotEntry]
 
     @abstractmethod
     def get_setting(self, key: str, default=None):
@@ -44,77 +61,6 @@ class StorageFeatures(ABC):
 
     def today(self):
         return self.now().date()
-
-    def backup_before_migration(self):
-        if str(self.path) == ":memory:":
-            return
-        version = self.conn.execute("PRAGMA user_version").fetchone()[0]
-        if (
-            version < 4
-            and self.conn.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table'"
-            ).fetchone()
-        ):
-            target = Path(str(self.path) + ".pre-v4.bak")
-            if not target.exists():
-                with sqlite3.connect(target) as backup:
-                    self.conn.backup(backup)
-
-    def upgrade_schema(self):
-        additions = {
-            "todos": {
-                "due_date": "TEXT",
-                "due_at": "TEXT",
-                "priority": "INTEGER NOT NULL DEFAULT 0",
-                "category": "TEXT DEFAULT 'Personal'",
-                "parent_id": "INTEGER REFERENCES todos(id)",
-                "repeat": "TEXT DEFAULT ''",
-                "source_id": "INTEGER",
-                "template_id": "INTEGER",
-                "occurrence_date": "TEXT",
-                "completed_at": "TEXT",
-                "deleted_at": "TEXT",
-            },
-            "events": {"deleted_at": "TEXT", "reminder_minutes": "INTEGER"},
-            "notes": {"deleted_at": "TEXT"},
-            "habits": {
-                "schedule_kind": "TEXT DEFAULT 'daily'",
-                "weekdays": "TEXT DEFAULT '[0,1,2,3,4,5,6]'",
-                "quota": "INTEGER DEFAULT 3",
-                "target": "REAL DEFAULT 1",
-                "unit": "TEXT DEFAULT ''",
-                "paused_until": "TEXT",
-                "reminder_time": "TEXT",
-                "deleted_at": "TEXT",
-            },
-            "habit_logs": {
-                "value": "REAL NOT NULL DEFAULT 1",
-                "target_snapshot": "REAL NOT NULL DEFAULT 1",
-            },
-        }
-        with self.conn:
-            for table, fields in additions.items():
-                existing = {
-                    r[1] for r in self.conn.execute(f"PRAGMA table_info({table})")
-                }
-                for key, typ in fields.items():
-                    if key not in existing:
-                        self.conn.execute(f"ALTER TABLE {table} ADD COLUMN {key} {typ}")
-            schema = """
-                CREATE UNIQUE INDEX IF NOT EXISTS task_instance ON todos(source_id,due_date);
-                CREATE TABLE IF NOT EXISTS event_exceptions(series_id INTEGER REFERENCES events(id) ON DELETE CASCADE, original_date TEXT, payload TEXT, cancelled INTEGER DEFAULT 0, PRIMARY KEY(series_id,original_date));
-                CREATE TABLE IF NOT EXISTS habit_versions(habit_id INTEGER REFERENCES habits(id) ON DELETE CASCADE, effective_date TEXT, payload TEXT, PRIMARY KEY(habit_id,effective_date));
-                CREATE TABLE IF NOT EXISTS reminders(id INTEGER PRIMARY KEY, entity TEXT, entity_id INTEGER, occurrence TEXT, due_utc TEXT, title TEXT, state TEXT DEFAULT 'pending', claimed_at TEXT, UNIQUE(entity,entity_id,occurrence));
-                CREATE INDEX IF NOT EXISTS reminders_due ON reminders(state,due_utc);
-                CREATE TABLE IF NOT EXISTS task_templates(id INTEGER PRIMARY KEY, title TEXT, start_date TEXT, repeat TEXT, priority INTEGER, category TEXT, local_time TEXT, active INTEGER DEFAULT 1);
-                CREATE UNIQUE INDEX IF NOT EXISTS task_template_day ON todos(template_id,occurrence_date);
-                CREATE TABLE IF NOT EXISTS notification_log(id INTEGER PRIMARY KEY, reminder_id INTEGER, at_utc TEXT, result TEXT, message TEXT);
-                PRAGMA user_version=4;
-            """
-            for statement in schema.split(";"):
-                if statement.strip():
-                    self.conn.execute(statement)
-        self.undo_stack = []
 
     def add_todo(self, text, **fields):
         text = text.strip()
@@ -329,21 +275,31 @@ class StorageFeatures(ABC):
     def undo_delete(self):
         if not self.undo_stack:
             return False
+
         entry = self.undo_stack.pop()
-        if entry[0] == "snapshot":
+
+        if len(entry) == 5:
             _, table, rows, where, params = entry
+
             with self.conn:
                 if table == "events":
                     for row in rows:
                         values = {k: v for k, v in row.items() if k != "id"}
+
                         self.conn.execute(
                             "UPDATE events SET "
                             + ",".join(k + "=?" for k in values)
                             + " WHERE id=?",
                             (*values.values(), row["id"]),
                         )
+
                     return True
-                self.conn.execute(f"DELETE FROM {table} WHERE " + where, params)
+
+                self.conn.execute(
+                    f"DELETE FROM {table} WHERE " + where,
+                    params,
+                )
+
                 for row in rows:
                     self.conn.execute(
                         f"INSERT INTO {table}("
@@ -353,17 +309,24 @@ class StorageFeatures(ABC):
                         + ")",
                         tuple(row.values()),
                     )
+
             return True
-        table, rows = entry
+
+        table, deleted_rows = entry
+
         with self.conn:
-            for rid, deleted, archived in rows:
+            for rid, deleted, archived in deleted_rows:
                 self.conn.execute(
-                    f"UPDATE {table} SET deleted_at=? WHERE id=?", (deleted, rid)
+                    f"UPDATE {table} SET deleted_at=? WHERE id=?",
+                    (deleted, rid),
                 )
+
                 if table == "habits":
                     self.conn.execute(
-                        "UPDATE habits SET archived=? WHERE id=?", (archived, rid)
+                        "UPDATE habits SET archived=? WHERE id=?",
+                        (archived, rid),
                     )
+
         return True
 
     def delete_todo(self, rid):
