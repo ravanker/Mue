@@ -1,11 +1,13 @@
-from datetime import date, datetime, timedelta
+from datetime import date
 from pathlib import Path
 
-from .constants import LEGEND
 from .db.connection import DB_PATH, connect
 from .db.migrations import initialize_schema
+from .db.repositories.events import EventsRepository
+from .db.repositories.habits import HabitsRepository
 from .db.repositories.notes import NotesRepository
 from .db.repositories.settings import SettingsRepository
+from .db.repositories.tasks import TasksRepository
 from .db.seed import seed_if_empty
 from .storage import StorageFeatures
 
@@ -22,6 +24,10 @@ class Database(StorageFeatures):
 
             self.settings = SettingsRepository(self.conn)
             self.notes = NotesRepository(self.conn)
+
+            self.tasks = TasksRepository(self.conn, self.today, self.get_setting)
+            self.events = EventsRepository(self.conn, self.snapshot)
+            self.habits = HabitsRepository(self.conn, self.today)
 
             seed_if_empty(self)
             self.ensure_task_occurrences()
@@ -41,139 +47,34 @@ class Database(StorageFeatures):
 
     # ── todos ───────────────────────────────────
     def get_todos(self):
-        self.ensure_task_occurrences()
-        return self.conn.execute(
-            "SELECT * FROM todos WHERE deleted_at IS NULL ORDER BY done, COALESCE(due_date, '9999'), priority DESC, id"
-        ).fetchall()
+        return self.tasks.get_todos()
 
     def todo_stats(self):
-        row = self.conn.execute(
-            "SELECT COUNT(*) AS total, COALESCE(SUM(done), 0) AS done FROM todos WHERE deleted_at IS NULL"
-        ).fetchone()
-        return int(row["done"]), int(row["total"])
+        return self.tasks.todo_stats()
 
     # ── events helpers ──────────────────────────
     @staticmethod
     def _occurs_on(event, target: date) -> bool:
-        """Check if event occurs on target date (date object, not string)."""
-        try:
-            start = datetime.strptime(event["date"], "%Y-%m-%d").date()
-        except (ValueError, TypeError):
-            return False
-
-        if not event["recurrence"]:
-            return start == target
-
-        if target < start:
-            return False
-
-        end_raw = event["recurrence_end"]
-        if end_raw:
-            try:
-                if target > datetime.strptime(end_raw, "%Y-%m-%d").date():
-                    return False
-            except ValueError:
-                pass
-
-        delta = (target - start).days
-        rec = event["recurrence"]
-        if rec == "daily":
-            return True
-        if rec == "weekly":
-            return delta % 7 == 0
-        if rec == "monthly":
-            return start.day == target.day
-        return False
+        return EventsRepository._occurs_on(event, target)
 
     @staticmethod
     def _matches_filters(row, tag_filter, query: str) -> bool:
-        if tag_filter is not None and row["tag"] not in tag_filter:
-            return False
-        if query:
-            q = query.lower()
-            if (
-                q not in (row["title"] or "").lower()
-                and q not in (row["tag"] or "").lower()
-            ):
-                return False
-        return True
+        return EventsRepository._matches_filters(row, tag_filter, query)
 
     def _all_events(self):
-        return self.conn.execute(
-            "SELECT id, date, time, title, tag, recurrence, recurrence_end, duration, location, description FROM events"
-        ).fetchall()
+        return self.events._all_events()
 
     def get_events_for_month(self, year, month, tag_filter=None):
-        """Return set of YYYY-MM-DD strings that have ≥1 matching event."""
-        return set(self.get_event_tags_for_month(year, month, tag_filter).keys())
+        return self.events.get_events_for_month(year, month, tag_filter)
 
-    def add_event(
-        self,
-        date,
-        time,
-        title,
-        tag,
-        recurrence=None,
-        recurrence_end=None,
-        duration=60,
-        location="",
-        description="",
-    ):
-        cur = self.conn.execute(
-            "INSERT INTO events(date,time,title,tag,recurrence,recurrence_end,duration,location,description) VALUES (?,?,?,?,?,?,?,?,?)",
-            (
-                date,
-                time,
-                title,
-                tag,
-                recurrence or None,
-                recurrence_end or None,
-                duration,
-                location,
-                description,
-            ),
-        )
-        self.conn.commit()
-        return cur.lastrowid
+    def add_event(self, date, time, title, tag, recurrence=None, recurrence_end=None, duration=60, location='', description=''):
+        return self.events.add_event(date, time, title, tag, recurrence, recurrence_end, duration, location, description)
 
-    def update_event(
-        self,
-        event_id,
-        date,
-        time,
-        title,
-        tag,
-        recurrence=None,
-        recurrence_end=None,
-        duration=60,
-        location="",
-        description="",
-    ):
-        self.snapshot("events", "id=?", (event_id,))
-        self.conn.execute(
-            "UPDATE events SET date=?,time=?,title=?,tag=?,recurrence=?,recurrence_end=?,duration=?,location=?,description=? WHERE id=?",
-            (
-                date,
-                time,
-                title,
-                tag,
-                recurrence or None,
-                recurrence_end or None,
-                duration,
-                location,
-                description,
-                event_id,
-            ),
-        )
-        self.conn.commit()
+    def update_event(self, event_id, date, time, title, tag, recurrence=None, recurrence_end=None, duration=60, location='', description=''):
+        return self.events.update_event(event_id, date, time, title, tag, recurrence, recurrence_end, duration, location, description)
 
     def event_stats_for_range(self, start_str, end_str):
-        counts = {t: 0 for t in LEGEND}
-        for ev in self.get_events_in_range(start_str, end_str):
-            tag = ev["tag"]
-            if tag in counts:
-                counts[tag] += 1
-        return counts
+        return self.events.event_stats_for_range(start_str, end_str)
 
     # ── notes ───────────────────────────────────
 
@@ -191,36 +92,73 @@ class Database(StorageFeatures):
 
     # ── habits ──────────────────────────────────
     def get_habits(self, include_archived=False):
-        if include_archived:
-            return self.conn.execute("SELECT * FROM habits ORDER BY id").fetchall()
-        return self.conn.execute(
-            "SELECT * FROM habits WHERE archived = 0 ORDER BY id"
-        ).fetchall()
+        return self.habits.get_habits(include_archived)
 
-    def add_habit(self, title, color="#60A5FA"):
-        cur = self.conn.execute(
-            "INSERT INTO habits (title, color) VALUES (?, ?)", (title, color)
-        )
-        self.conn.commit()
-        return cur.lastrowid
+    def add_habit(self, title, color='#60A5FA'):
+        return self.habits.add_habit(title, color)
 
     def update_habit(self, habit_id, title, color):
-        self.conn.execute(
-            "UPDATE habits SET title = ?, color = ? WHERE id = ?",
-            (title, color, habit_id),
-        )
-        self.conn.commit()
+        return self.habits.update_habit(habit_id, title, color)
 
     def get_habit_completion_rate(self, habit_id, days=30):
-        """Share of last `days` days that were completed (0..1)."""
-        end = date.today()
-        start = end - timedelta(days=days - 1)
-        rows = self.conn.execute(
-            "SELECT COUNT(*) AS c FROM habit_logs "
-            "WHERE habit_id = ? AND date >= ? AND date <= ?",
-            (habit_id, start.strftime("%Y-%m-%d"), end.strftime("%Y-%m-%d")),
-        ).fetchone()
-        return (rows["c"] or 0) / days
+        return self.habits.get_habit_completion_rate(habit_id, days)
 
     def close(self):
         self.conn.close()
+
+    def add_todo(self, text, **fields):
+        return self.tasks.add_todo(text, **fields)
+
+    def update_todo(self, tid, text, **fields):
+        return self.tasks.update_todo(tid, text, **fields)
+
+    def toggle_todo(self, tid, done):
+        return self.tasks.toggle_todo(tid, done)
+
+    def save_task_template(self, tid):
+        return self.tasks.save_task_template(tid)
+
+    def ensure_task_occurrences(self, start=None, end=None):
+        return self.tasks.ensure_task_occurrences(start, end)
+
+    def get_events_for_date(self, ds, tag_filter=None, query=''):
+        return self.events.get_events_for_date(ds, tag_filter, query)
+
+    def get_events_in_range(self, start_str, end_str, tag_filter=None):
+        return self.events.get_events_in_range(start_str, end_str, tag_filter)
+
+    def get_event_tags_for_month(self, year, month, tag_filter=None):
+        return self.events.get_event_tags_for_month(year, month, tag_filter)
+
+    def set_exception(self, sid, original, payload=None, cancelled=False):
+        return self.events.set_exception(sid, original, payload, cancelled)
+
+    def conflicts(self, ds, clock, duration, exclude=None):
+        return self.events.conflicts(ds, clock, duration, exclude)
+
+    def configure_habit(self, hid, **fields):
+        return self.habits.configure_habit(hid, **fields)
+
+    def habit_config(self, hid, ds):
+        return self.habits.habit_config(hid, ds)
+
+    def habit_due(self, hid, ds):
+        return self.habits.habit_due(hid, ds)
+
+    def set_habit_value(self, hid, ds, value):
+        return self.habits.set_habit_value(hid, ds, value)
+
+    def is_habit_done(self, hid, ds):
+        return self.habits.is_habit_done(hid, ds)
+
+    def toggle_habit(self, hid, ds):
+        return self.habits.toggle_habit(hid, ds)
+
+    def get_habit_logs_for_range(self, start, end):
+        return self.habits.get_habit_logs_for_range(start, end)
+
+    def get_habit_streak(self, hid, up_to=None):
+        return self.habits.get_habit_streak(hid, up_to)
+
+    def habit_week_count(self, hid, day=None):
+        return self.habits.habit_week_count(hid, day)
