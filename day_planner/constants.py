@@ -1,5 +1,23 @@
-LEGEND = {"Study":"#9D76F7", "Work":"#7AA3FF", "Travel":"#F4B65F", "Health":"#4CC9A0", "Personal":"#D782D2", "Deadline":"#F07489", "Family":"#E5A9CC", "Sport":"#94CBB4"}
-HABIT_COLORS = ['#C4B5E9','#AFCDEA','#E9BEDA','#E8D0A5','#ADD8C6','#E7B5C1','#CCC1E8','#B8D8DF']
+LEGEND = {
+    "Study": "#9D76F7",
+    "Work": "#7AA3FF",
+    "Travel": "#F4B65F",
+    "Health": "#4CC9A0",
+    "Personal": "#D782D2",
+    "Deadline": "#F07489",
+    "Family": "#E5A9CC",
+    "Sport": "#94CBB4",
+}
+HABIT_COLORS = [
+    "#C4B5E9",
+    "#AFCDEA",
+    "#E9BEDA",
+    "#E8D0A5",
+    "#ADD8C6",
+    "#E7B5C1",
+    "#CCC1E8",
+    "#B8D8DF",
+]
 
 WEEKDAY_SHORT_EN = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 WEEKDAY_SHORT_RU = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс"]
@@ -9,14 +27,67 @@ MINUTES = [f"{m:02d}" for m in range(0, 60, 5)]
 
 REC_LABELS = {"daily": "↻ daily", "weekly": "↻ weekly", "monthly": "↻ monthly"}
 REC_OPTIONS = ["None", "Daily", "Weekly", "Monthly"]
-REC_TEXT = {"None": "Не повторять", "Daily": "Каждый день", "Weekly": "Каждую неделю", "Monthly": "Каждый месяц"}
+REC_TEXT = {
+    "None": "Не повторять",
+    "Daily": "Каждый день",
+    "Weekly": "Каждую неделю",
+    "Monthly": "Каждый месяц",
+}
 REC_MAP = {"None": None, "Daily": "daily", "Weekly": "weekly", "Monthly": "monthly"}
 REC_REVERSE = {v: k for k, v in REC_MAP.items() if v}
 
 # ── Design system: light / dark ─────────────────
-LIGHT = {'bg': '#F3F1F9', 'surface': '#FFFFFF', 'surface_2': '#F2EFF8', 'elevated': '#FFFFFF', 'text': '#242034', 'text_sec': '#655D78', 'text_muted': '#716981', 'accent_soft': '#EDE5FC', 'border': '#DDD7E9', 'danger': '#B63755', 'danger_soft': '#FCE9EF', 'success': '#197656', 'warning': '#916000', 'info': '#355EC6', 'nav': '#FCFAFF', 'shadow': '#352548', 'accent': '#7441E8', 'accent_hover': '#8654EE', 'accent_pressed': '#6434CA', 'accent_text': '#FFFFFF', 'accent_2': '#7852B9', 'glow': '#9254F4', 'focus': '#7441E8'}
+LIGHT = {
+    "bg": "#F3F1F9",
+    "surface": "#FFFFFF",
+    "surface_2": "#F2EFF8",
+    "elevated": "#FFFFFF",
+    "text": "#242034",
+    "text_sec": "#655D78",
+    "text_muted": "#716981",
+    "accent_soft": "#EDE5FC",
+    "border": "#DDD7E9",
+    "danger": "#B63755",
+    "danger_soft": "#FCE9EF",
+    "success": "#197656",
+    "warning": "#916000",
+    "info": "#355EC6",
+    "nav": "#FCFAFF",
+    "shadow": "#352548",
+    "accent": "#7441E8",
+    "accent_hover": "#8654EE",
+    "accent_pressed": "#6434CA",
+    "accent_text": "#FFFFFF",
+    "accent_2": "#7852B9",
+    "glow": "#9254F4",
+    "focus": "#7441E8",
+}
 
-DARK = {'bg': '#090A12', 'surface': '#191A27', 'surface_2': '#10111B', 'elevated': '#222335', 'text': '#F5F3FA', 'text_sec': '#B6B3C7', 'text_muted': '#A09CAF', 'accent_soft': '#302344', 'border': '#303144', 'danger': '#F07489', 'danger_soft': '#38212D', 'success': '#4CC9A0', 'warning': '#F4B65F', 'info': '#7AA3FF', 'nav': '#10111B', 'shadow': '#000000', 'accent': '#7441E8', 'accent_hover': '#8654EE', 'accent_pressed': '#6434CA', 'accent_text': '#FFFFFF', 'accent_2': '#C59AFF', 'glow': '#9254F4', 'focus': '#C59AFF'}
+DARK = {
+    "bg": "#090A12",
+    "surface": "#191A27",
+    "surface_2": "#10111B",
+    "elevated": "#222335",
+    "text": "#F5F3FA",
+    "text_sec": "#B6B3C7",
+    "text_muted": "#A09CAF",
+    "accent_soft": "#302344",
+    "border": "#303144",
+    "danger": "#F07489",
+    "danger_soft": "#38212D",
+    "success": "#4CC9A0",
+    "warning": "#F4B65F",
+    "info": "#7AA3FF",
+    "nav": "#10111B",
+    "shadow": "#000000",
+    "accent": "#7441E8",
+    "accent_hover": "#8654EE",
+    "accent_pressed": "#6434CA",
+    "accent_text": "#FFFFFF",
+    "accent_2": "#C59AFF",
+    "glow": "#9254F4",
+    "focus": "#C59AFF",
+}
 
 # Multi-stop gradients for metric / highlight cards
 GRAD_GREEN = ["#EECBA1", "#A4CD67", "#38A34B", "#216638"]
@@ -79,7 +150,8 @@ I18N = {
         "what_todo": "What needs to be done?",
         "new_note": "New note",
         "untitled": "Untitled",
-        "cat_Family":"Family", "cat_Sport":"Sport",
+        "cat_Family": "Family",
+        "cat_Sport": "Sport",
         "cat_Study": "Study",
         "cat_Work": "Work",
         "cat_Travel": "Travel",
@@ -144,7 +216,8 @@ I18N = {
         "what_todo": "Что нужно сделать?",
         "new_note": "Новая заметка",
         "untitled": "Без названия",
-        "cat_Family":"Семья", "cat_Sport":"Спорт",
+        "cat_Family": "Семья",
+        "cat_Sport": "Спорт",
         "cat_Study": "Учёба",
         "cat_Work": "Работа",
         "cat_Travel": "Поездки",
@@ -168,15 +241,53 @@ I18N = {
 }
 
 MONTHS_EN = [
-    "", "January", "February", "March", "April", "May", "June",
-    "July", "August", "September", "October", "November", "December",
+    "",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ]
 MONTHS_RU = [
-    "", "Январь", "Февраль", "Март", "Апрель", "Май", "Июнь",
-    "Июль", "Август", "Сентябрь", "Октябрь", "Ноябрь", "Декабрь",
+    "",
+    "Январь",
+    "Февраль",
+    "Март",
+    "Апрель",
+    "Май",
+    "Июнь",
+    "Июль",
+    "Август",
+    "Сентябрь",
+    "Октябрь",
+    "Ноябрь",
+    "Декабрь",
 ]
-WEEKDAYS_EN = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-WEEKDAYS_RU = ["Понедельник", "Вторник", "Среда", "Четверг", "Пятница", "Суббота", "Воскресенье"]
+WEEKDAYS_EN = [
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+    "Sunday",
+]
+WEEKDAYS_RU = [
+    "Понедельник",
+    "Вторник",
+    "Среда",
+    "Четверг",
+    "Пятница",
+    "Суббота",
+    "Воскресенье",
+]
 
 
 def fmt_date(d) -> str:
@@ -191,6 +302,7 @@ def fmt_date(d) -> str:
 
 def parse_date(s: str) -> str | None:
     from datetime import datetime
+
     for pattern in ("%d.%m.%Y", "%d-%m-%Y", "%Y-%m-%d"):
         try:
             return datetime.strptime((s or "").strip(), pattern).date().isoformat()

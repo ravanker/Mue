@@ -3,10 +3,17 @@ from __future__ import annotations
 import flet as ft
 
 from ..constants import LEGEND
-from ..theme import colors, soft_shadow, glow_shadow, accent_gradient, card_gradient, scale
+from ..theme import (
+    accent_gradient,
+    colors,
+    glow_shadow,
+    soft_shadow,
+)
 
 
-def card(dark: bool, content, *, padding=24, radius=28, expand=None, width=None, height=None):
+def card(
+    dark: bool, content, *, padding=24, radius=28, expand=None, width=None, height=None
+):
     C = colors(dark)
     return ft.Container(
         content=content,
@@ -21,7 +28,9 @@ def card(dark: bool, content, *, padding=24, radius=28, expand=None, width=None,
     )
 
 
-def section_title(text: str, dark: bool, fs: float = 16, action: ft.Control | None = None):
+def section_title(
+    text: str, dark: bool, fs: float = 16, action: ft.Control | None = None
+):
     C = colors(dark)
     row = ft.Row(
         [
@@ -36,7 +45,9 @@ def section_title(text: str, dark: bool, fs: float = 16, action: ft.Control | No
         [
             row,
             ft.Container(
-                height=3, border_radius=2, gradient=accent_gradient(),
+                height=3,
+                border_radius=2,
+                gradient=accent_gradient(),
                 margin=ft.margin.only(top=8, bottom=4),
             ),
         ],
@@ -53,27 +64,39 @@ def event_tile(row, dark: bool, on_edit, on_delete, fs: float = 14):
         content=ft.Row(
             [
                 ft.Container(
-                    width=5, border_radius=3, bgcolor=tag_color,
+                    width=5,
+                    border_radius=3,
+                    bgcolor=tag_color,
                     shadow=glow_shadow(tag_color, blur=12, opacity=0.45),
                 ),
                 ft.Container(
                     content=ft.Text(
-                        row["time"], size=fs - 2, weight=ft.FontWeight.BOLD, color=tag_color,
+                        row["time"],
+                        size=fs - 2,
+                        weight=ft.FontWeight.BOLD,
+                        color=tag_color,
                     ),
                     bgcolor=C["accent_soft"],
                     padding=ft.padding.symmetric(horizontal=10, vertical=4),
                     border_radius=10,
                 ),
                 ft.Text(
-                    row["title"], size=fs, weight=ft.FontWeight.W_600,
-                    color=C["text"], expand=True,
+                    row["title"],
+                    size=fs,
+                    weight=ft.FontWeight.W_600,
+                    color=C["text"],
+                    expand=True,
                 ),
                 ft.IconButton(
-                    icon=ft.Icons.EDIT_OUTLINED, icon_size=18, icon_color=C["text_sec"],
+                    icon=ft.Icons.EDIT_OUTLINED,
+                    icon_size=18,
+                    icon_color=C["text_sec"],
                     on_click=lambda e, r=row: on_edit(r),
                 ),
                 ft.IconButton(
-                    icon=ft.Icons.CLOSE, icon_size=18, icon_color=C["danger"],
+                    icon=ft.Icons.CLOSE,
+                    icon_size=18,
+                    icon_color=C["danger"],
                     on_click=lambda e, r=row: on_delete(r),
                 ),
             ],
@@ -96,16 +119,37 @@ def event_hour_row(row, dark: bool, on_edit, on_delete, fs: float = 13):
         content=ft.Row(
             [
                 ft.Container(
-                    content=ft.Text(row["time"], size=fs, weight=ft.FontWeight.BOLD, color=tag_color),
+                    content=ft.Text(
+                        row["time"], size=fs, weight=ft.FontWeight.BOLD, color=tag_color
+                    ),
                     width=52,
                 ),
-                ft.Container(width=4, height=36, border_radius=2, bgcolor=tag_color,
-                             shadow=glow_shadow(tag_color, 10, 0.4)),
-                ft.Text(row["title"], size=fs, weight=ft.FontWeight.W_600, color=C["text"], expand=True),
-                ft.IconButton(icon=ft.Icons.EDIT_OUTLINED, icon_size=16, icon_color=C["text_sec"],
-                              on_click=lambda e, r=row: on_edit(r)),
-                ft.IconButton(icon=ft.Icons.CLOSE, icon_size=16, icon_color=C["danger"],
-                              on_click=lambda e, r=row: on_delete(r)),
+                ft.Container(
+                    width=4,
+                    height=36,
+                    border_radius=2,
+                    bgcolor=tag_color,
+                    shadow=glow_shadow(tag_color, 10, 0.4),
+                ),
+                ft.Text(
+                    row["title"],
+                    size=fs,
+                    weight=ft.FontWeight.W_600,
+                    color=C["text"],
+                    expand=True,
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.EDIT_OUTLINED,
+                    icon_size=16,
+                    icon_color=C["text_sec"],
+                    on_click=lambda e, r=row: on_edit(r),
+                ),
+                ft.IconButton(
+                    icon=ft.Icons.CLOSE,
+                    icon_size=16,
+                    icon_color=C["danger"],
+                    on_click=lambda e, r=row: on_delete(r),
+                ),
             ],
             spacing=10,
             vertical_alignment=ft.CrossAxisAlignment.CENTER,
@@ -121,7 +165,9 @@ def pill_button(text: str, dark: bool, on_click, primary=True, fs: float = 13):
     C = colors(dark)
     return ft.Container(
         content=ft.Text(
-            text, size=fs, weight=ft.FontWeight.W_500,
+            text,
+            size=fs,
+            weight=ft.FontWeight.W_500,
             color=C["accent_text"] if primary else C["text"],
         ),
         bgcolor=C["accent"] if primary else C["surface_2"],
@@ -134,18 +180,31 @@ def pill_button(text: str, dark: bool, on_click, primary=True, fs: float = 13):
     )
 
 
-def tag_chip(tag: str, active: bool, dark: bool, on_click, fs: float = 11, label: str | None = None):
+def tag_chip(
+    tag: str,
+    active: bool,
+    dark: bool,
+    on_click,
+    fs: float = 11,
+    label: str | None = None,
+):
     color = LEGEND.get(tag, "#4F46E5")
     C = colors(dark)
     text = label if label is not None else tag
     return ft.Container(
         content=ft.Row(
             [
-                ft.Container(width=8, height=8, border_radius=4, bgcolor=color,
-                             shadow=glow_shadow(color, 8, 0.5) if active else None),
+                ft.Container(
+                    width=8,
+                    height=8,
+                    border_radius=4,
+                    bgcolor=color,
+                    shadow=glow_shadow(color, 8, 0.5) if active else None,
+                ),
                 ft.Text(text, size=fs, color=C["text"] if active else C["text_sec"]),
             ],
-            spacing=6, tight=True,
+            spacing=6,
+            tight=True,
         ),
         padding=ft.padding.symmetric(horizontal=10, vertical=6),
         border_radius=999,

@@ -1,93 +1,357 @@
 """Calendar and agenda share a selected date, with bounded layout constraints."""
-from datetime import date
+
 import calendar
+from datetime import date
+
 import flet as ft
+
 from ..constants import LEGEND, fmt_date
-from ..theme import accent_gradient
 from .today import open_event_dialog
-from .ui import label, panel, primary, icon_button, empty
+from .ui import empty, icon_button, label, panel
 
 
 def build_calendar(app):
-    C=app.C();first=app.cal_month;today=app.db.today()
-    selected=date.fromisoformat(app.selected_day) if app.selected_day else today
-    if (selected.year,selected.month)!=(first.year,first.month):
-        selected=today if (first.year,first.month)==(today.year,today.month) else first
-        app.selected_day=selected.isoformat()
-    tags=app.db.get_event_tags_for_month(first.year,first.month,app.active_tags or None)
+    C = app.C()
+    first = app.cal_month
+    today = app.db.today()
+    selected = date.fromisoformat(app.selected_day) if app.selected_day else today
+    if (selected.year, selected.month) != (first.year, first.month):
+        selected = (
+            today if (first.year, first.month) == (today.year, today.month) else first
+        )
+        app.selected_day = selected.isoformat()
+    tags = app.db.get_event_tags_for_month(
+        first.year, first.month, app.active_tags or None
+    )
+
     def shift(delta):
-        month=first.month-1+delta
-        app.cal_month=date(first.year+month//12,month%12+1,1)
-        app.selected_day=app.cal_month.isoformat();app._render_body()
-    def go_today(e): app.cal_month=today.replace(day=1);app.selected_day=today.isoformat();app._render_body()
-    header=ft.Row([label(app,app.t('calendar'),26,bold=True,expand=True),
-        icon_button(app,ft.Icons.ADD,'Добавить событие',lambda e:open_event_dialog(app,None,app.selected_day))])
-    modes=ft.Row([ft.TextButton(title,on_click=lambda e,k=k:set_mode(k),style=ft.ButtonStyle(bgcolor=C['accent_soft'] if app.calendar_mode==k else None)) for k,title in [('day','День'),('week','Неделя'),('month','Месяц')]])
-    def set_mode(k):app.calendar_mode=k;app.db.set_setting('calendar_mode',k);app._render_body()
-    def category(key):
-        if key is None:app.active_tags=set()
-        elif key in app.active_tags:app.active_tags.remove(key)
-        else:app.active_tags.add(key)
+        month = first.month - 1 + delta
+        app.cal_month = date(first.year + month // 12, month % 12 + 1, 1)
+        app.selected_day = app.cal_month.isoformat()
         app._render_body()
-    chips=ft.Row([ft.TextButton('Все',on_click=lambda e:category(None),style=ft.ButtonStyle(bgcolor=C['accent_soft'] if not app.active_tags else None))]+[
-        ft.TextButton(content=ft.Row([ft.Container(width=8,height=8,border_radius=4,bgcolor=color),label(app,app.t('cat_'+key),12)],spacing=6,tight=True),on_click=lambda e,k=key:category(k),
-            style=ft.ButtonStyle(bgcolor=C['accent_soft'] if key in app.active_tags else None,shape=ft.RoundedRectangleBorder(radius=16))) for key,color in LEGEND.items()],scroll=ft.ScrollMode.HIDDEN,spacing=4,height=40)
-    if app.calendar_mode!='month':
+
+    def go_today(e):
+        app.cal_month = today.replace(day=1)
+        app.selected_day = today.isoformat()
+        app._render_body()
+
+    header = ft.Row(
+        [
+            label(app, app.t("calendar"), 26, bold=True, expand=True),
+            icon_button(
+                app,
+                ft.Icons.ADD,
+                "Добавить событие",
+                lambda e: open_event_dialog(app, None, app.selected_day),
+            ),
+        ]
+    )
+    modes = ft.Row(
+        [
+            ft.TextButton(
+                title,
+                on_click=lambda e, k=k: set_mode(k),
+                style=ft.ButtonStyle(
+                    bgcolor=C["accent_soft"] if app.calendar_mode == k else None
+                ),
+            )
+            for k, title in [("day", "День"), ("week", "Неделя"), ("month", "Месяц")]
+        ]
+    )
+
+    def set_mode(k):
+        app.calendar_mode = k
+        app.db.set_setting("calendar_mode", k)
+        app._render_body()
+
+    def category(key):
+        if key is None:
+            app.active_tags = set()
+        elif key in app.active_tags:
+            app.active_tags.remove(key)
+        else:
+            app.active_tags.add(key)
+        app._render_body()
+
+    chips = ft.Row(
+        [
+            ft.TextButton(
+                "Все",
+                on_click=lambda e: category(None),
+                style=ft.ButtonStyle(
+                    bgcolor=C["accent_soft"] if not app.active_tags else None
+                ),
+            )
+        ]
+        + [
+            ft.TextButton(
+                content=ft.Row(
+                    [
+                        ft.Container(width=8, height=8, border_radius=4, bgcolor=color),
+                        label(app, app.t("cat_" + key), 12),
+                    ],
+                    spacing=6,
+                    tight=True,
+                ),
+                on_click=lambda e, k=key: category(k),
+                style=ft.ButtonStyle(
+                    bgcolor=C["accent_soft"] if key in app.active_tags else None,
+                    shape=ft.RoundedRectangleBorder(radius=16),
+                ),
+            )
+            for key, color in LEGEND.items()
+        ],
+        scroll=ft.ScrollMode.HIDDEN,
+        spacing=4,
+        height=40,
+    )
+    if app.calendar_mode != "month":
         from .timeline import build_timeline
-        return ft.Column([header,modes,chips,build_timeline(app)],expand=True,spacing=12)
-    month_nav=ft.Row([icon_button(app,ft.Icons.CHEVRON_LEFT,app.w('Предыдущий месяц','Previous month'),lambda e:shift(-1)),
-        label(app,f'{app._month_name(first.month)} {first.year}',18,bold=True,expand=True,text_align=ft.TextAlign.CENTER),
-        icon_button(app,ft.Icons.CHEVRON_RIGHT,app.w('Следующий месяц','Next month'),lambda e:shift(1))],height=44)
-    def select(value): app.selected_day=value.isoformat();app._render_body()
-    weeks=calendar.Calendar(0).monthdatescalendar(first.year,first.month)
-    week_rows=[]
-    compact=(app.page.width or 1280)<900
+
+        return ft.Column(
+            [header, modes, chips, build_timeline(app)], expand=True, spacing=12
+        )
+    month_nav = ft.Row(
+        [
+            icon_button(
+                app,
+                ft.Icons.CHEVRON_LEFT,
+                app.w("Предыдущий месяц", "Previous month"),
+                lambda e: shift(-1),
+            ),
+            label(
+                app,
+                f"{app._month_name(first.month)} {first.year}",
+                18,
+                bold=True,
+                expand=True,
+                text_align=ft.TextAlign.CENTER,
+            ),
+            icon_button(
+                app,
+                ft.Icons.CHEVRON_RIGHT,
+                app.w("Следующий месяц", "Next month"),
+                lambda e: shift(1),
+            ),
+        ],
+        height=44,
+    )
+
+    def select(value):
+        app.selected_day = value.isoformat()
+        app._render_body()
+
+    weeks = calendar.Calendar(0).monthdatescalendar(first.year, first.month)
+    week_rows = []
+    compact = (app.page.width or 1280) < 900
     for week in weeks:
-        cells=[]
+        cells = []
         for d in week:
-            in_month=d.month==first.month
-            active=d==selected
-            daily=app.db.get_events_for_date(d.isoformat(),app.active_tags or None) if in_month else []
-            content=[label(app,str(d.day),14,bold=active or d==today)]
-            content.append(ft.Row([ft.Container(width=7,height=7,border_radius=4,bgcolor=LEGEND.get(t,C['accent']),tooltip=app.t('cat_'+t)) for t in tags.get(d.isoformat(),[])],spacing=4,wrap=True,run_spacing=4))
-            def drop(e,ds=d.isoformat()):
-                src=app.page.get_control(e.src_id)
+            in_month = d.month == first.month
+            active = d == selected
+            daily = (
+                app.db.get_events_for_date(d.isoformat(), app.active_tags or None)
+                if in_month
+                else []
+            )
+            content: list[ft.Control] = [
+                label(app, str(d.day), 14, bold=active or d == today)
+            ]
+            content.append(
+                ft.Row(
+                    [
+                        ft.Container(
+                            width=7,
+                            height=7,
+                            border_radius=4,
+                            bgcolor=LEGEND.get(t, C["accent"]),
+                            tooltip=app.t("cat_" + t),
+                        )
+                        for t in tags.get(d.isoformat(), [])
+                    ],
+                    spacing=4,
+                    wrap=True,
+                    run_spacing=4,
+                )
+            )
+            date_str = d.isoformat()
+
+            def drop(e, ds=date_str):
+                src = app.page.get_control(e.src_id)
                 if src:
-                    r=dict(src.data);r['_source_date']=r.get('occ_date',r['date']);r['occ_date']=ds;open_event_dialog(app,r,ds)
-            cells.append(ft.Container(expand=True,content=ft.DragTarget(group='events',on_accept=drop,content=ft.Container(expand=True,padding=8,border_radius=12,
-                bgcolor=C['accent_soft'] if active else C['surface_2'],
-                border=ft.border.all(2 if active else 1,C['accent_2'] if active else C['border']),
-                opacity=1 if in_month else .28,
-                tooltip=fmt_date(d)+(f' · {len(daily)} '+app.w('событий','events') if daily else ''),
-                on_click=(lambda e,d=d:select(d)) if in_month else None,
-                content=ft.Column(content,spacing=3,tight=True)))))
-        week_rows.append(ft.Row(cells,spacing=6,expand=True,vertical_alignment=ft.CrossAxisAlignment.STRETCH))
-    grid=ft.Column([month_nav,ft.Row([ft.Container(content=label(app,name,12,True,text_align=ft.TextAlign.CENTER),expand=True) for name in app._weekday_names()]),
-        *week_rows,ft.TextButton(app.w('Вернуться к сегодня','Back to today'),on_click=go_today)],spacing=8,expand=True)
-    grid_card=panel(app,None,None,grid,tone='violet')
+                    r = dict(src.data)
+                    r["_source_date"] = r.get("occ_date", r["date"])
+                    r["occ_date"] = ds
+                    open_event_dialog(app, r, ds)
+
+            cells.append(
+                ft.Container(
+                    expand=True,
+                    content=ft.DragTarget(
+                        group="events",
+                        on_accept=drop,
+                        content=ft.Container(
+                            expand=True,
+                            padding=8,
+                            border_radius=12,
+                            bgcolor=C["accent_soft"] if active else C["surface_2"],
+                            border=ft.border.all(
+                                2 if active else 1,
+                                C["accent_2"] if active else C["border"],
+                            ),
+                            opacity=1 if in_month else 0.28,
+                            tooltip=fmt_date(d)
+                            + (
+                                f" · {len(daily)} " + app.w("событий", "events")
+                                if daily
+                                else ""
+                            ),
+                            on_click=(lambda e, d=d: select(d)) if in_month else None,
+                            content=ft.Column(content, spacing=3, tight=True),
+                        ),
+                    ),
+                )
+            )
+        week_rows.append(
+            ft.Row(
+                cells,
+                spacing=6,
+                expand=True,
+                vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+            )
+        )
+    grid = ft.Column(
+        [
+            month_nav,
+            ft.Row(
+                [
+                    ft.Container(
+                        content=label(
+                            app, name, 12, True, text_align=ft.TextAlign.CENTER
+                        ),
+                        expand=True,
+                    )
+                    for name in app._weekday_names()
+                ]
+            ),
+            *week_rows,
+            ft.TextButton(
+                app.w("Вернуться к сегодня", "Back to today"), on_click=go_today
+            ),
+        ],
+        spacing=8,
+        expand=True,
+    )
+    grid_card = panel(app, None, None, grid, tone="violet")
     # Agenda is independent of removed dashboard search and old tag filters.
-    events=app.db.get_events_for_date(app.selected_day,app.active_tags or None)
-    agenda=[]
+    events = app.db.get_events_for_date(app.selected_day, app.active_tags or None)
+    agenda = []
     for r in events:
-        tag=LEGEND.get(r['tag'],C['accent'])
-        agenda.append(ft.Draggable(group='events',data=r,content_feedback=label(app,r['title']),content=ft.Container(padding=14,border_radius=14,bgcolor=C['surface_2'],border=ft.Border(left=ft.BorderSide(3,tag)),
-            content=ft.Column([
-                ft.Row([label(app,r['time'],16,bold=True),label(app,f"{r['duration']} "+app.w('мин','min'),12,True,expand=True),
-                    icon_button(app,ft.Icons.EDIT_OUTLINED,app.t('edit_event'),lambda e,r=r:open_event_dialog(app,r,r['date']))]),
-                label(app,r['title'],16,bold=True),label(app,app.t('cat_'+r['tag']),12,True),
-                *([label(app,r['location'],13,True)] if r['location'] else []),
-                *([label(app,r['description'],13,True)] if r['description'] else []),
-                *([label(app,app.w('Повторяющееся событие','Recurring event'),12,True)] if r['recurrence'] else []),
-            ],spacing=6))))
-    agenda_body=ft.ListView(controls=agenda,spacing=10,expand=True) if events else empty(app,app.t('no_plans'),
-        app.w('Добавьте событие на выбранный день','Add an event for this day'),lambda e:open_event_dialog(app,None,app.selected_day))
-    agenda_card=panel(app,fmt_date(app.selected_day),ft.Icons.EVENT_NOTE,agenda_body,
-        [icon_button(app,ft.Icons.ADD,app.t('add_event'),lambda e:open_event_dialog(app,None,app.selected_day))],tone='blue')
+        tag = LEGEND.get(r["tag"], C["accent"])
+        agenda.append(
+            ft.Draggable(
+                group="events",
+                data=r,
+                content_feedback=label(app, r["title"]),
+                content=ft.Container(
+                    padding=14,
+                    border_radius=14,
+                    bgcolor=C["surface_2"],
+                    border=ft.Border(left=ft.BorderSide(3, tag)),
+                    content=ft.Column(
+                        [
+                            ft.Row(
+                                [
+                                    label(app, r["time"], 16, bold=True),
+                                    label(
+                                        app,
+                                        f"{r['duration']} " + app.w("мин", "min"),
+                                        12,
+                                        True,
+                                        expand=True,
+                                    ),
+                                    icon_button(
+                                        app,
+                                        ft.Icons.EDIT_OUTLINED,
+                                        app.t("edit_event"),
+                                        lambda e, r=r: open_event_dialog(
+                                            app, r, r["date"]
+                                        ),
+                                    ),
+                                ]
+                            ),
+                            label(app, r["title"], 16, bold=True),
+                            label(app, app.t("cat_" + r["tag"]), 12, True),
+                            *(
+                                [label(app, r["location"], 13, True)]
+                                if r["location"]
+                                else []
+                            ),
+                            *(
+                                [label(app, r["description"], 13, True)]
+                                if r["description"]
+                                else []
+                            ),
+                            *(
+                                [
+                                    label(
+                                        app,
+                                        app.w(
+                                            "Повторяющееся событие", "Recurring event"
+                                        ),
+                                        12,
+                                        True,
+                                    )
+                                ]
+                                if r["recurrence"]
+                                else []
+                            ),
+                        ],
+                        spacing=6,
+                    ),
+                ),
+            )
+        )
+    agenda_body = (
+        ft.ListView(controls=agenda, spacing=10, expand=True)
+        if events
+        else empty(
+            app,
+            app.t("no_plans"),
+            app.w("Добавьте событие на выбранный день", "Add an event for this day"),
+            lambda e: open_event_dialog(app, None, app.selected_day),
+        )
+    )
+    agenda_card = panel(
+        app,
+        fmt_date(app.selected_day),
+        ft.Icons.EVENT_NOTE,
+        agenda_body,
+        [
+            icon_button(
+                app,
+                ft.Icons.ADD,
+                app.t("add_event"),
+                lambda e: open_event_dialog(app, None, app.selected_day),
+            )
+        ],
+        tone="blue",
+    )
     if compact:
-        grid_card.expand=False;grid_card.height=280+40*len(weeks)
-        agenda_card.expand=False;agenda_card.height=320
-        body=ft.Column([grid_card,agenda_card],expand=True,spacing=12,scroll=ft.ScrollMode.AUTO)
+        grid_card.expand = False
+        grid_card.height = 280 + 40 * len(weeks)
+        agenda_card.expand = False
+        agenda_card.height = 320
+        body = ft.Column(
+            [grid_card, agenda_card], expand=True, spacing=12, scroll=ft.ScrollMode.AUTO
+        )
     else:
-        grid_card.expand=7;agenda_card.expand=4
-        body=ft.Row([grid_card,agenda_card],expand=True,spacing=18,vertical_alignment=ft.CrossAxisAlignment.STRETCH)
-    return ft.Column([header,modes,chips,body],expand=True,spacing=16)
+        grid_card.expand = 7
+        agenda_card.expand = 4
+        body = ft.Row(
+            [grid_card, agenda_card],
+            expand=True,
+            spacing=18,
+            vertical_alignment=ft.CrossAxisAlignment.STRETCH,
+        )
+    return ft.Column([header, modes, chips, body], expand=True, spacing=16)
