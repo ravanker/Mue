@@ -12,27 +12,31 @@ from .ui import empty, icon_button, label, panel
 
 def build_calendar(app):
     C = app.C()
-    first = app.cal_month
+    first = app.state.calendar.month
     today = app.db.today()
-    selected = date.fromisoformat(app.selected_day) if app.selected_day else today
+    selected = (
+        date.fromisoformat(app.state.calendar.selected_day)
+        if app.state.calendar.selected_day
+        else today
+    )
     if (selected.year, selected.month) != (first.year, first.month):
         selected = (
             today if (first.year, first.month) == (today.year, today.month) else first
         )
-        app.selected_day = selected.isoformat()
+        app.state.calendar.selected_day = selected.isoformat()
     tags = app.db.get_event_tags_for_month(
-        first.year, first.month, app.active_tags or None
+        first.year, first.month, app.state.calendar.active_tags or None
     )
 
     def shift(delta):
         month = first.month - 1 + delta
-        app.cal_month = date(first.year + month // 12, month % 12 + 1, 1)
-        app.selected_day = app.cal_month.isoformat()
+        app.state.calendar.month = date(first.year + month // 12, month % 12 + 1, 1)
+        app.state.calendar.selected_day = app.state.calendar.month.isoformat()
         app._render_body()
 
     def go_today(e):
-        app.cal_month = today.replace(day=1)
-        app.selected_day = today.isoformat()
+        app.state.calendar.month = today.replace(day=1)
+        app.state.calendar.selected_day = today.isoformat()
         app._render_body()
 
     header = ft.Row(
@@ -42,7 +46,7 @@ def build_calendar(app):
                 app,
                 ft.Icons.ADD,
                 "Добавить событие",
-                lambda e: open_event_dialog(app, None, app.selected_day),
+                lambda e: open_event_dialog(app, None, app.state.calendar.selected_day),
             ),
         ]
     )
@@ -52,7 +56,7 @@ def build_calendar(app):
                 title,
                 on_click=lambda e, k=k: set_mode(k),
                 style=ft.ButtonStyle(
-                    bgcolor=C["accent_soft"] if app.calendar_mode == k else None
+                    bgcolor=C["accent_soft"] if app.state.calendar.mode == k else None
                 ),
             )
             for k, title in [("day", "День"), ("week", "Неделя"), ("month", "Месяц")]
@@ -60,17 +64,17 @@ def build_calendar(app):
     )
 
     def set_mode(k):
-        app.calendar_mode = k
+        app.state.calendar.mode = k
         app.db.set_setting("calendar_mode", k)
         app._render_body()
 
     def category(key):
         if key is None:
-            app.active_tags = set()
-        elif key in app.active_tags:
-            app.active_tags.remove(key)
+            app.state.calendar.active_tags = set()
+        elif key in app.state.calendar.active_tags:
+            app.state.calendar.active_tags.remove(key)
         else:
-            app.active_tags.add(key)
+            app.state.calendar.active_tags.add(key)
         app._render_body()
 
     chips = ft.Row(
@@ -79,7 +83,9 @@ def build_calendar(app):
                 "Все",
                 on_click=lambda e: category(None),
                 style=ft.ButtonStyle(
-                    bgcolor=C["accent_soft"] if not app.active_tags else None
+                    bgcolor=C["accent_soft"]
+                    if not app.state.calendar.active_tags
+                    else None
                 ),
             )
         ]
@@ -95,7 +101,9 @@ def build_calendar(app):
                 ),
                 on_click=lambda e, k=key: category(k),
                 style=ft.ButtonStyle(
-                    bgcolor=C["accent_soft"] if key in app.active_tags else None,
+                    bgcolor=C["accent_soft"]
+                    if key in app.state.calendar.active_tags
+                    else None,
                     shape=ft.RoundedRectangleBorder(radius=16),
                 ),
             )
@@ -105,7 +113,7 @@ def build_calendar(app):
         spacing=4,
         height=40,
     )
-    if app.calendar_mode != "month":
+    if app.state.calendar.mode != "month":
         from .timeline import build_timeline
 
         return ft.Column(
@@ -138,7 +146,7 @@ def build_calendar(app):
     )
 
     def select(value):
-        app.selected_day = value.isoformat()
+        app.state.calendar.selected_day = value.isoformat()
         app._render_body()
 
     weeks = calendar.Calendar(0).monthdatescalendar(first.year, first.month)
@@ -150,7 +158,9 @@ def build_calendar(app):
             in_month = d.month == first.month
             active = d == selected
             daily = (
-                app.db.get_events_for_date(d.isoformat(), app.active_tags or None)
+                app.db.get_events_for_date(
+                    d.isoformat(), app.state.calendar.active_tags or None
+                )
                 if in_month
                 else []
             )
@@ -244,7 +254,9 @@ def build_calendar(app):
     )
     grid_card = panel(app, None, None, grid, tone="violet")
     # Agenda is independent of removed dashboard search and old tag filters.
-    events = app.db.get_events_for_date(app.selected_day, app.active_tags or None)
+    events = app.db.get_events_for_date(
+        app.state.calendar.selected_day, app.state.calendar.active_tags or None
+    )
     agenda = []
     for r in events:
         tag = LEGEND.get(r["tag"], C["accent"])
@@ -319,12 +331,12 @@ def build_calendar(app):
             app,
             app.t("no_plans"),
             app.w("Добавьте событие на выбранный день", "Add an event for this day"),
-            lambda e: open_event_dialog(app, None, app.selected_day),
+            lambda e: open_event_dialog(app, None, app.state.calendar.selected_day),
         )
     )
     agenda_card = panel(
         app,
-        fmt_date(app.selected_day),
+        fmt_date(app.state.calendar.selected_day),
         ft.Icons.EVENT_NOTE,
         agenda_body,
         [
@@ -332,7 +344,7 @@ def build_calendar(app):
                 app,
                 ft.Icons.ADD,
                 app.t("add_event"),
-                lambda e: open_event_dialog(app, None, app.selected_day),
+                lambda e: open_event_dialog(app, None, app.state.calendar.selected_day),
             )
         ],
         tone="blue",

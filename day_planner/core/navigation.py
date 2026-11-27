@@ -25,9 +25,9 @@ class Navigation:
         if not 0 <= idx < len(self.SCREENS):
             raise ValueError(f"Unknown screen: {idx}")
 
-        self.app.tab = idx
+        self.app.state.navigation.tab = idx
         self.app.refresh()
 
     def content(self):
-        builder = self.SCREENS[self.app.tab]
+        builder = self.SCREENS[self.app.state.navigation.tab]
         return builder(self.app)

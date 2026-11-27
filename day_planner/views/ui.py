@@ -114,7 +114,7 @@ def panel(app, title, icon, body, actions=None, tone="violet", expand=True):
 
 def widget(app, icon, body, actions=None, tone="violet"):
     card = panel(app, None, icon, body, actions, tone)
-    if getattr(app, "dashboard_edit", False):
+    if app.state.dashboard.editing:
         card.padding = ft.padding.only(left=16, right=16, top=46, bottom=16)
     return card
 
@@ -185,11 +185,11 @@ def paged(app, key, items, capacity, make_row, empty_control):
     """Bounded rows, never a page-level scroll. Every item remains reachable."""
     capacity = max(1, capacity)
     pages = max(1, math.ceil(len(items) / capacity))
-    index = min(app.widget_pages.get(key, 0), pages - 1)
-    app.widget_pages[key] = index
+    index = min(app.state.dashboard.widget_pages.get(key, 0), pages - 1)
+    app.state.dashboard.widget_pages[key] = index
 
     def turn(delta):
-        app.widget_pages[key] = max(0, min(pages - 1, index + delta))
+        app.state.dashboard.widget_pages[key] = max(0, min(pages - 1, index + delta))
         app._render_body()
 
     rows = [make_row(x) for x in items[index * capacity : (index + 1) * capacity]]
@@ -242,12 +242,12 @@ def field(app, title, value="", **kwargs):
     blur = kwargs.pop("on_blur", None)
 
     def on_focus(e):
-        app.editing_text = True
+        app.state.navigation.editing_text = True
         if focus:
             focus(e)
 
     def on_blur(e):
-        app.editing_text = False
+        app.state.navigation.editing_text = False
         if blur:
             blur(e)
 

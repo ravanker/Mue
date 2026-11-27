@@ -27,7 +27,7 @@ def pastel(color):
 
 def build_habits(app):
     C = app.C()
-    first = app.habits_month
+    first = app.state.habits.month
     today = app.db.today()
     days = calendar.monthrange(first.year, first.month)[1]
     habits = app.db.get_habits()
@@ -37,11 +37,11 @@ def build_habits(app):
 
     def shift(delta):
         m = first.month - 1 + delta
-        app.habits_month = date(first.year + m // 12, m % 12 + 1, 1)
+        app.state.habits.month = date(first.year + m // 12, m % 12 + 1, 1)
         app._render_body()
 
     def go_today(e):
-        app.habits_month = today.replace(day=1)
+        app.state.habits.month = today.replace(day=1)
         app._render_body()
 
     header = ft.Row(

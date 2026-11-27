@@ -8,7 +8,7 @@ def handle_keyboard(app, e):
         app._close_dialog(app._dialogs[-1])
         return
 
-    if app._dialogs or app.editing_text:
+    if app._dialogs or app.state.navigation.editing_text:
         return
 
     if e.ctrl and key in ("1", "2", "3", "4"):
@@ -22,17 +22,17 @@ def handle_keyboard(app, e):
 
 
 def create_item(app):
-    if app.tab == 1:
+    if app.state.navigation.tab == 1:
         from ..views.event_editor import open_event_dialog
 
-        open_event_dialog(app, None, app.selected_day)
+        open_event_dialog(app, None, app.state.calendar.selected_day)
 
-    elif app.tab == 2:
+    elif app.state.navigation.tab == 2:
         from ..views.habits import _habit_dialog
 
         _habit_dialog(app)
 
-    elif app.tab == 3:
+    elif app.state.navigation.tab == 3:
         app.current_note_id = app.db.add_note(
             app.t("new_note") or app.w("Новая заметка", "New note"),
             "",

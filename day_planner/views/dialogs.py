@@ -33,7 +33,7 @@ class DialogManager:
         app.page.open(dialog)
 
     def close(self, dialog):
-        self.app.editing_text = False
+        self.app.state.navigation.editing_text = False
 
         if dialog in self.dialogs:
             self.dialogs.remove(dialog)

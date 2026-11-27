@@ -16,6 +16,7 @@ from .constants import (
 from .core.background import BackgroundTasks
 from .core.keyboard import handle_keyboard
 from .core.navigation import Navigation
+from .core.state import AppState
 from .database import Database
 from .services.focus import FocusTimer
 from .theme import colors
@@ -32,31 +33,23 @@ class DayApp:
     def __init__(self, page: ft.Page, db=None):
         self.page = page
         self.db = db or Database()
+        self.state = AppState.create(
+            today=self.db.today(),
+            calendar_mode=(self.db.get_setting("calendar_mode", "month") or "month"),
+        )
         self.theme_pref = self.db.get_setting("theme", "dark")
         self.dark = self._resolve_dark()
         self.lang: str = self.db.get_setting("lang", "ru") or "ru"
-        self.calendar_mode = self.db.get_setting("calendar_mode", "month")
-        self.editing_text = False
         self.dialog_manager = DialogManager(self)
         self._dialogs = self.dialog_manager.dialogs
-        self.tab = 0
         self.navigation = Navigation(self)
-        self.active_tags = set()
-        self.dashboard_edit = False
         self.live_data = {}
         self.live_hosts = {}
         self.note_scroll = 0
-        self.event_query = ""
         self.note_search = ""
-        self.cal_month = self.habits_month = self.db.today().replace(day=1)
-        self.selected_day = self.db.today().isoformat()
         self.current_note_id = None
-        self.widget_pages = {}
-        self.dashboard_page = 0
-        self.todo_filter = "open"
         self.note_drafts = {}
         self.profile_draft = None
-        self.sidebar_open = False
         self._voice_text = ""
         self._voice_status: ft.Text = ft.Text("")
         self.focus_timer = FocusTimer()
@@ -134,8 +127,8 @@ class DayApp:
         )
 
     def refresh(self):
-        self.sidebar_open = False
-        self.editing_text = False
+        self.state.navigation.sidebar_open = False
+        self.state.navigation.editing_text = False
         self.dark = self._resolve_dark()
         self.page.locale_configuration = ft.LocaleConfiguration(
             supported_locales=[ft.Locale("ru", "RU"), ft.Locale("en", "US")],
@@ -176,8 +169,8 @@ class DayApp:
         self.refresh()
 
     def toggle_dashboard_edit(self, e=None):
-        self.dashboard_edit = not self.dashboard_edit
-        self.tab = 0
+        self.state.dashboard.editing = not self.state.dashboard.editing
+        self.state.navigation.tab = 0
         self.refresh()
 
     def _toggle_theme(self, e=None):

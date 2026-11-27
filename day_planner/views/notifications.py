@@ -23,8 +23,8 @@ def show_reminder(app, record, text):
             if ex:
                 ds = json.loads(ex[0]).get("date", ds)
 
-            app.selected_day = ds
-            app.cal_month = date.fromisoformat(ds).replace(day=1)
+            app.state.calendar.selected_day = ds
+            app.state.calendar.month = date.fromisoformat(ds).replace(day=1)
             app._switch(1)
 
         elif record["entity"] == "habit":

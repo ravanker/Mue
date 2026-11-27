@@ -122,7 +122,7 @@ def restore(app, key):
         if item["id"] == key:
             item["visible"] = True
     save(app, items)
-    app.dashboard_page = 999
+    app.state.dashboard.page = 999
     app._render_body()
 
 
@@ -147,18 +147,18 @@ def compose(app, factories, columns, width, height):
     rows = 1 if height < 420 else 2
     gap = 16
     pages = arrange(layout(app), columns, rows)
-    app.dashboard_page = max(0, min(app.dashboard_page, len(pages) - 1))
+    app.state.dashboard.page = max(0, min(app.state.dashboard.page, len(pages) - 1))
     cw = (width - gap * (columns - 1)) / columns
     ch = (height - gap * (rows - 1)) / rows
     controls = []
-    for item, x, y, w, h in pages[app.dashboard_page]["items"]:
+    for item, x, y, w, h in pages[app.state.dashboard.page]["items"]:
         key = item["id"]
         ww = w * cw + (w - 1) * gap
         hh = h * ch + (h - 1) * gap
         card = factories[key]()
         box = ft.Container(left=x * (cw + gap), top=y * (ch + gap), width=ww, height=hh)
         layer = [ft.Container(content=card, left=0, right=0, top=0, bottom=0)]
-        if app.dashboard_edit:
+        if app.state.dashboard.editing:
 
             def accept(e, key=key):
                 source = app.page.get_control(e.src_id)

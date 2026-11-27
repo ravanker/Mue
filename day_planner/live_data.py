@@ -129,7 +129,7 @@ async def refresh_live(app, kind=None, force=False):
                 "live_cache." + key, json.dumps(value, ensure_ascii=False)
             )
         callback = app.live_hosts.get(key)
-        if callback and app.tab == 0:
+        if callback and app.state.navigation.tab == 0:
             callback()
 
     await asyncio.gather(

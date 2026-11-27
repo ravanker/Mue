@@ -93,7 +93,7 @@ def build_today(app):
                 bold=True,
                 expand=True,
             ),
-            *([restore_menu(app)] if app.dashboard_edit else []),
+            *([restore_menu(app)] if app.state.dashboard.editing else []),
         ],
         height=28,
     )
@@ -130,32 +130,36 @@ def build_today(app):
             r
             for r in app.db.get_todos()
             if (
-                app.todo_filter == "all"
+                app.state.dashboard.todo_filter == "all"
                 or (
-                    app.todo_filter == "undated" and not r["due_date"] and not r["done"]
+                    app.state.dashboard.todo_filter == "undated"
+                    and not r["due_date"]
+                    and not r["done"]
                 )
                 or (
-                    app.todo_filter == "today" and r["due_date"] == ds and not r["done"]
+                    app.state.dashboard.todo_filter == "today"
+                    and r["due_date"] == ds
+                    and not r["done"]
                 )
                 or (
-                    app.todo_filter == "overdue"
+                    app.state.dashboard.todo_filter == "overdue"
                     and r["due_date"]
                     and r["due_date"] < ds
                     and not r["done"]
                 )
                 or (
-                    app.todo_filter in ("open", "done")
-                    and bool(r["done"]) == (app.todo_filter == "done")
+                    app.state.dashboard.todo_filter in ("open", "done")
+                    and bool(r["done"]) == (app.state.dashboard.todo_filter == "done")
                 )
             )
         ]
 
         def change(e):
-            app.todo_filter = e.control.value
+            app.state.dashboard.todo_filter = e.control.value
             app._render_body()
 
         filters = ft.Dropdown(
-            value=app.todo_filter,
+            value=app.state.dashboard.todo_filter,
             border_radius=12,
             bgcolor=C["surface_2"],
             border_color=C["border"],
@@ -454,7 +458,7 @@ def build_today(app):
     grid, count = compose(app, factories, columns, width, height)
 
     def turn(i):
-        app.dashboard_page = i
+        app.state.dashboard.page = i
         app._render_body()
 
     pager = (
@@ -467,7 +471,7 @@ def build_today(app):
                     height=28,
                     tooltip=f"Страница {i + 1}",
                     icon_color=C["accent_2"]
-                    if i == app.dashboard_page
+                    if i == app.state.dashboard.page
                     else C["border"],
                     on_click=lambda e, i=i: turn(i),
                 )

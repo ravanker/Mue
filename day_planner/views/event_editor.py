@@ -280,8 +280,8 @@ def open_event_dialog(app, event_row, date_str):
                     "UPDATE events SET reminder_minutes=? WHERE id=?",
                     (reminder_value, eid),
                 )
-        app.selected_day = d
-        app.cal_month = date.fromisoformat(d).replace(day=1)
+        app.state.calendar.selected_day = d
+        app.state.calendar.month = date.fromisoformat(d).replace(day=1)
         app._close_dialog(dialog)
         app._render_body()
         app.toast(

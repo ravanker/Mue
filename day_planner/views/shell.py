@@ -87,20 +87,20 @@ class AppShell:
                     icon_button(
                         app,
                         ft.Icons.CHECK
-                        if app.dashboard_edit
+                        if app.state.dashboard.editing
                         else ft.Icons.EDIT_OUTLINED,
                         "Завершить редактирование"
-                        if app.dashboard_edit
+                        if app.state.dashboard.editing
                         else "Редактировать главный экран",
                         app.toggle_dashboard_edit,
-                        app.dashboard_edit,
+                        app.state.dashboard.editing,
                     ),
                     icon_button(
                         app,
                         ft.Icons.PERSON_OUTLINE,
                         app.w("Личный кабинет", "Profile"),
                         lambda e: app._switch(4),
-                        app.tab == 4,
+                        app.state.navigation.tab == 4,
                     ),
                     icon_button(
                         app,
@@ -169,14 +169,14 @@ class AppShell:
         rows = []
 
         for icon, title, idx in items:
-            active = app.tab == idx
+            active = app.state.navigation.tab == idx
 
             caption = label(
                 app,
                 title,
                 14,
                 bold=active,
-                visible=app.sidebar_open,
+                visible=app.state.navigation.sidebar_open,
                 expand=True,
                 max_lines=1,
                 overflow=ft.TextOverflow.ELLIPSIS,
@@ -212,7 +212,7 @@ class AppShell:
             )
 
         rail = ft.Container(
-            width=198 if app.sidebar_open else 72,
+            width=198 if app.state.navigation.sidebar_open else 72,
             height=252,
             padding=10,
             border_radius=24,
@@ -226,18 +226,18 @@ class AppShell:
         )
 
         def hover(e):
-            app.sidebar_open = e.data == "true"
-            rail.width = 198 if app.sidebar_open else 72
+            app.state.navigation.sidebar_open = e.data == "true"
+            rail.width = 198 if app.state.navigation.sidebar_open else 72
 
             for x in labels:
-                x.visible = app.sidebar_open
+                x.visible = app.state.navigation.sidebar_open
 
             rail.update()
 
         rail.on_hover = hover
 
         def focus(e):
-            app.sidebar_open = True
+            app.state.navigation.sidebar_open = True
             rail.width = 198
 
             for x in labels:
@@ -265,7 +265,7 @@ class AppShell:
                         icon,
                         app.t(key),
                         lambda e, i=i: app._switch(i),
-                        i == app.tab,
+                        i == app.state.navigation.tab,
                     )
                     for i, (icon, key) in enumerate(
                         [

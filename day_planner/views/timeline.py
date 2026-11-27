@@ -10,16 +10,18 @@ from .ui import icon_button, label
 
 
 def build_timeline(app):
-    selected = date.fromisoformat(app.selected_day)
-    weekly = app.calendar_mode == "week"
+    selected = date.fromisoformat(app.state.calendar.selected_day)
+    weekly = app.state.calendar.mode == "week"
     start = selected - timedelta(days=selected.weekday()) if weekly else selected
     days = [start + timedelta(days=i) for i in range(7 if weekly else 1)]
 
     def shift(n):
-        app.selected_day = (
+        app.state.calendar.selected_day = (
             selected + timedelta(days=n * (7 if weekly else 1))
         ).isoformat()
-        app.cal_month = date.fromisoformat(app.selected_day).replace(day=1)
+        app.state.calendar.month = date.fromisoformat(
+            app.state.calendar.selected_day
+        ).replace(day=1)
         app._render_body()
 
     nav = ft.Row(
@@ -33,7 +35,7 @@ def build_timeline(app):
     scale = 1.25
     for d in days:
         ds = d.isoformat()
-        events = app.db.get_events_for_date(ds, app.active_tags or None)
+        events = app.db.get_events_for_date(ds, app.state.calendar.active_tags or None)
         layers = []
         col_width = 250 if weekly else max(300, (app.page.width or 1200) - 200)
         for minute in range(360, 1440, 30):

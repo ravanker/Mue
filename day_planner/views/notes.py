@@ -103,8 +103,12 @@ def build_notes(app):
         title.on_change = save
         body.on_change = save
         for control in (title, body):
-            control.on_focus = lambda e: setattr(app, "editing_text", True)
-            control.on_blur = lambda e: setattr(app, "editing_text", False)
+            control.on_focus = lambda e: setattr(
+                app.state.navigation, "editing_text", True
+            )
+            control.on_blur = lambda e: setattr(
+                app.state.navigation, "editing_text", False
+            )
 
         def remove(e):
             index = listing.controls.index(rows[nid])
