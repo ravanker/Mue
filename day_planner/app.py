@@ -18,11 +18,12 @@ from .constants import (
 from .core.keyboard import handle_keyboard
 from .database import Database
 from .services.focus import FocusTimer
-from .theme import accent_gradient, card_gradient, colors, glow_shadow, soft_bg_gradient
+from .theme import colors
 from .views import build_calendar, build_habits, build_notes, build_today
 from .views.dialogs import DialogManager
 from .views.settings import build_settings
-from .views.ui import icon_button, label
+from .views.shell import AppShell
+from .views.ui import label
 from .voice import Mue
 
 logger = logging.getLogger(__name__)
@@ -58,12 +59,15 @@ class DayApp:
         self.profile_draft = None
         self.sidebar_open = False
         self._voice_text = ""
+        self._voice_status: ft.Text = ft.Text("")
         self.focus_timer = FocusTimer()
 
         self._timer_control: ft.Text | None = None
         self._timer_ring: ft.ProgressRing | None = None
         self._alive = True
         self.mue = Mue(self)
+        self.shell = AppShell(self)
+
         self._setup_page()
         self.refresh()
         page.on_resized = lambda e: self.refresh()
@@ -187,221 +191,18 @@ class DayApp:
         self.lang = "en" if self.lang == "ru" else "ru"
         self.db.set_setting("lang", self.lang)
         self.refresh()
-
     def _build_shell(self):
-        mobile = self.is_mobile()
-        content = ft.Column(
-            [
-                self._toolbar(),
-                ft.Container(
-                    content=self._content_host,
-                    expand=True,
-                    padding=ft.padding.only(
-                        left=16 if mobile else 106,
-                        right=16 if mobile else 28,
-                        bottom=16,
-                        top=8,
-                    ),
-                ),
-                *([self._bottom_nav()] if mobile else []),
-            ],
-            expand=True,
-            spacing=0,
-        )
-        children = [ft.Container(content=content, left=0, right=0, top=0, bottom=0)]
-        if not mobile:
-            rail = self._sidebar()
-            rail.left = 20
-            rail.top = 124
-            children.append(rail)
-        return ft.Container(
-            expand=True,
-            gradient=soft_bg_gradient(self.dark) if self.neon() > 0 else None,
-            bgcolor=self.C()["bg"],
-            content=ft.Stack(children, expand=True, clip_behavior=ft.ClipBehavior.NONE),
-        )
+        return self.shell.build()
 
     def _toolbar(self):
-        C = self.C()
-        self._voice_status = ft.Text(
-            self._voice_text,
-            size=12,
-            color=C["text_sec"],
-            max_lines=1,
-            overflow=ft.TextOverflow.ELLIPSIS,
-        )
-        group = ft.Container(
-            padding=4,
-            border_radius=18,
-            gradient=card_gradient(self.dark),
-            border=ft.border.all(1, C["border"]),
-            content=ft.Row(
-                [
-                    icon_button(
-                        self,
-                        ft.Icons.CHECK
-                        if self.dashboard_edit
-                        else ft.Icons.EDIT_OUTLINED,
-                        "Завершить редактирование"
-                        if self.dashboard_edit
-                        else "Редактировать главный экран",
-                        self.toggle_dashboard_edit,
-                        self.dashboard_edit,
-                    ),
-                    icon_button(
-                        self,
-                        ft.Icons.PERSON_OUTLINE,
-                        self.w("Личный кабинет", "Profile"),
-                        lambda e: self._switch(4),
-                        self.tab == 4,
-                    ),
-                    icon_button(
-                        self,
-                        ft.Icons.MIC_NONE,
-                        self.w("Mue · голосовой помощник", "Mue · voice assistant"),
-                        self._on_mic_click,
-                    ),
-                    icon_button(
-                        self,
-                        ft.Icons.LIGHT_MODE_OUTLINED
-                        if self.dark
-                        else ft.Icons.DARK_MODE_OUTLINED,
-                        self.w("Переключить тему", "Switch theme"),
-                        self._toggle_theme,
-                    ),
-                ],
-                spacing=2,
-                tight=True,
-            ),
-        )
-        return ft.Container(
-            height=76,
-            padding=ft.padding.symmetric(horizontal=20 if self.is_mobile() else 28),
-            content=ft.Row(
-                [
-                    ft.Icon(ft.Icons.AUTO_AWESOME, color=C["accent_2"], size=26),
-                    label(self, "Mue", 24, bold=True),
-                    ft.Container(expand=True),
-                    *(
-                        []
-                        if self.is_mobile()
-                        else [ft.Container(content=self._voice_status, width=280)]
-                    ),
-                    group,
-                ],
-                spacing=10,
-            ),
-        )
+        return self.shell.toolbar()
 
     def _sidebar(self):
-        C = self.C()
-        labels = []
-        items = [
-            (ft.Icons.SPACE_DASHBOARD_OUTLINED, self.t("today"), 0),
-            (ft.Icons.CALENDAR_MONTH_OUTLINED, self.t("calendar"), 1),
-            (ft.Icons.CHECKLIST_ROUNDED, self.t("habits"), 2),
-            (ft.Icons.STICKY_NOTE_2_OUTLINED, self.t("notes"), 3),
-        ]
-        rows = []
-        for icon, title, idx in items:
-            active = self.tab == idx
-            caption = label(
-                self,
-                title,
-                14,
-                bold=active,
-                visible=self.sidebar_open,
-                expand=True,
-                max_lines=1,
-                overflow=ft.TextOverflow.ELLIPSIS,
-            )
-            labels.append(caption)
-            rows.append(
-                ft.Container(
-                    height=48,
-                    border_radius=14,
-                    gradient=accent_gradient(self.dark) if active else None,
-                    content=ft.TextButton(
-                        content=ft.Row(
-                            [
-                                ft.Icon(
-                                    icon,
-                                    size=22,
-                                    color="#FFFFFF" if active else C["text_sec"],
-                                ),
-                                caption,
-                            ],
-                            spacing=14,
-                        ),
-                        tooltip=title,
-                        on_click=lambda e, i=idx: self._switch(i),
-                        style=ft.ButtonStyle(
-                            padding=12, shape=ft.RoundedRectangleBorder(radius=14)
-                        ),
-                    ),
-                )
-            )
-        rail = ft.Container(
-            width=198 if self.sidebar_open else 72,
-            height=252,
-            padding=10,
-            border_radius=24,
-            gradient=card_gradient(self.dark),
-            border=ft.border.all(1, C["border"]),
-            shadow=glow_shadow("#A557F5", 28, 0.22 * self.neon()),
-            animate=None
-            if self.reduced_motion()
-            else ft.Animation(180, ft.AnimationCurve.EASE_OUT),
-            content=ft.Column(rows, spacing=10, tight=True),
-        )
-
-        def hover(e):
-            self.sidebar_open = e.data == "true"
-            rail.width = 198 if self.sidebar_open else 72
-            for x in labels:
-                x.visible = self.sidebar_open
-            rail.update()
-
-        rail.on_hover = hover
-
-        def focus(e):
-            self.sidebar_open = True
-            rail.width = 198
-            for x in labels:
-                x.visible = True
-            rail.update()
-
-        for row in rows:
-            row.content.on_focus = focus
-        return rail
+        return self.shell.sidebar()
 
     def _bottom_nav(self):
-        return ft.Container(
-            height=60,
-            padding=6,
-            bgcolor=self.C()["nav"],
-            content=ft.Row(
-                [
-                    icon_button(
-                        self,
-                        icon,
-                        self.t(key),
-                        lambda e, i=i: self._switch(i),
-                        i == self.tab,
-                    )
-                    for i, (icon, key) in enumerate(
-                        [
-                            (ft.Icons.SPACE_DASHBOARD_OUTLINED, "today"),
-                            (ft.Icons.CALENDAR_MONTH_OUTLINED, "calendar"),
-                            (ft.Icons.CHECKLIST, "habits"),
-                            (ft.Icons.STICKY_NOTE_2_OUTLINED, "notes"),
-                        ]
-                    )
-                ],
-                alignment=ft.MainAxisAlignment.SPACE_AROUND,
-            ),
-        )
-
+        return self.shell.bottom_nav()
+    
     def open_dialog(self, dialog):
         self.dialog_manager.open(dialog)
 
