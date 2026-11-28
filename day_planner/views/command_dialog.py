@@ -1,8 +1,10 @@
 """Command result presentation and confirmation."""
 import flet as ft
+
 from ..services.commands import CommandResult
 from .event_editor import open_event_dialog
 from .ui import label, primary
+
 
 def present_command(app, result: CommandResult) -> str:
     if result.tab is not None:

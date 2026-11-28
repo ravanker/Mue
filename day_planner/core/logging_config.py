@@ -2,10 +2,8 @@
 """Application logging configuration."""
 
 import logging
-
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-
 
 LOG_DIR = (
     Path(__file__).resolve().parents[2]

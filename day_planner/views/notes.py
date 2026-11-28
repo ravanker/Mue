@@ -1,6 +1,8 @@
 """Selection only replaces the editor; the note list retains its scroll position."""
 import flet as ft
+
 from .ui import empty, icon_button, label, panel
+
 
 def build_notes(app):
     C = app.C()

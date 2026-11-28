@@ -3,24 +3,32 @@
 import calendar
 import json
 import sqlite3
+from collections import defaultdict
 from datetime import date, datetime, timedelta
+from functools import lru_cache
 
 from ...constants import LEGEND
 from ...services.recurrence import occurs_on
 
+
+@lru_cache(maxsize=4096)
+def _parse_event_date(value: str) -> date:
+    return datetime.strptime(
+        value, "%Y-%m-%d"
+    ).date()
 
 class EventsRepository:
     def __init__(self, conn: sqlite3.Connection, snapshot):
         self.conn = conn
         self.snapshot = snapshot
 
-    
     @staticmethod
     def _occurs_on(event, target: date) -> bool:
         try:
-            start = datetime.strptime(
-                event["date"], "%Y-%m-%d"
-            ).date()
+            start = _parse_event_date(
+                event["date"]
+            )
+
         except (ValueError, TypeError):
             return False
 
@@ -29,17 +37,19 @@ class EventsRepository:
         if not repeat:
             return start == target
 
-        if repeat not in ("daily", "weekly", "monthly"):
+        if repeat not in (
+            "daily", "weekly", "monthly"
+        ):
             return False
 
         end = None
 
         if event["recurrence_end"]:
             try:
-                end = datetime.strptime(
-                    event["recurrence_end"],
-                    "%Y-%m-%d",
-                ).date()
+                end = _parse_event_date(
+                    event["recurrence_end"]
+                )
+
             except ValueError:
                 pass
 
@@ -50,6 +60,7 @@ class EventsRepository:
             end,
         )
 
+    
     @staticmethod
     def _matches_filters(row, tag_filter, query: str) -> bool:
         if tag_filter is not None and row["tag"] not in tag_filter:
@@ -140,50 +151,170 @@ class EventsRepository:
                 counts[tag] += 1
         return counts
 
-    def get_events_for_date(self, ds, tag_filter=None, query=""):
-        target = date.fromisoformat(ds)
-        result = []
-        for row in self.conn.execute("SELECT * FROM events WHERE deleted_at IS NULL"):
-            base = dict(row)
-            exceptions = self.conn.execute(
-                "SELECT * FROM event_exceptions WHERE series_id=?", (row["id"],)
-            ).fetchall()
-            excluded = {r["original_date"] for r in exceptions}
-            if self._occurs_on(base, target) and ds not in excluded:
-                result.append({**base, "occ_date": ds, "original_date": ds})
-            for ex in exceptions:
+    def _load_events(self):
+        events = [
+            dict(row)
+            for row in self.conn.execute(
+                "SELECT * FROM events "
+                "WHERE deleted_at IS NULL"
+            )
+        ]
+
+        exceptions = defaultdict(list)
+
+        for row in self.conn.execute(
+            """
+            SELECT ex.*
+            FROM event_exceptions ex
+            JOIN events e ON e.id = ex.series_id
+            WHERE e.deleted_at IS NULL
+            """
+        ):
+            exceptions[row["series_id"]].append(
+                dict(row)
+            )
+
+        prepared = []
+
+        for event in events:
+            excluded = set()
+            modified = defaultdict(list)
+
+            for ex in exceptions[event["id"]]:
+                excluded.add(ex["original_date"])
+
                 if ex["cancelled"]:
                     continue
-                merged = {**base, **json.loads(ex["payload"] or "{}")}
-                if merged["date"] == ds:
-                    result.append(
-                        {**merged, "occ_date": ds, "original_date": ex["original_date"]}
-                    )
+
+                merged = {
+                    **event,
+                    **json.loads(ex["payload"] or "{}"),
+                }
+
+                ds = merged["date"]
+
+                modified[ds].append({
+                    **merged,
+                    "occ_date": ds,
+                    "original_date": ex["original_date"],
+                })
+
+            prepared.append(
+                (event, excluded, modified)
+            )
+
+        return prepared
+
+
+    def _events_for_day(
+        self,
+        target,
+        prepared,
+        tag_filter=None,
+        query="",
+    ):
+        ds = target.isoformat()
+        result = []
+
+        for event, excluded, modified in prepared:
+            if (
+                ds not in excluded
+                and self._occurs_on(event, target)
+            ):
+                result.append({
+                    **event,
+                    "occ_date": ds,
+                    "original_date": ds,
+                })
+
+            result.extend(
+                dict(row)
+                for row in modified.get(ds, [])
+            )
+
         return sorted(
-            [r for r in result if self._matches_filters(r, tag_filter, query)],
-            key=lambda r: r["time"],
+            [
+                row for row in result
+                if self._matches_filters(
+                    row, tag_filter, query
+                )
+            ],
+            key=lambda row: row["time"],
         )
 
-    def get_events_in_range(self, start_str, end_str, tag_filter=None):
-        d = date.fromisoformat(start_str)
-        end = date.fromisoformat(end_str)
-        rows = []
-        while d <= end:
-            rows.extend(self.get_events_for_date(d.isoformat(), tag_filter))
-            d += timedelta(days=1)
-        return rows
 
-    def get_event_tags_for_month(self, year, month, tag_filter=None):
-        result = {}
-        for day in range(1, calendar.monthrange(year, month)[1] + 1):
-            ds = date(year, month, day).isoformat()
-            tags = list(
-                dict.fromkeys(
-                    r["tag"] for r in self.get_events_for_date(ds, tag_filter)
+    def get_events_for_date(
+        self,
+        ds,
+        tag_filter=None,
+        query="",
+    ):
+        return self._events_for_day(
+            date.fromisoformat(ds),
+            self._load_events(),
+            tag_filter,
+            query,
+        )
+
+
+    def get_events_in_range(
+        self,
+        start_str,
+        end_str,
+        tag_filter=None,
+    ):
+        current = date.fromisoformat(start_str)
+        end = date.fromisoformat(end_str)
+
+        if current > end:
+            return []
+
+        prepared = self._load_events()
+        result = []
+
+        while current <= end:
+            result.extend(
+                self._events_for_day(
+                    current,
+                    prepared,
+                    tag_filter,
                 )
             )
+
+            current += timedelta(days=1)
+
+        return result
+
+
+    def get_event_tags_for_month(
+        self,
+        year,
+        month,
+        tag_filter=None,
+    ):
+        prepared = self._load_events()
+        result = {}
+
+        days = calendar.monthrange(year, month)[1]
+
+        for day in range(1, days + 1):
+            target = date(year, month, day)
+
+            events = self._events_for_day(
+                target,
+                prepared,
+                tag_filter,
+            )
+
+            tags = list(
+                dict.fromkeys(
+                    row["tag"] for row in events
+                )
+            )
+
             if tags:
-                result[ds] = tags
+                result[target.isoformat()] = tags
+
         return result
 
     def set_exception(self, sid, original, payload=None, cancelled=False):

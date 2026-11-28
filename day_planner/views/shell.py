@@ -1,7 +1,9 @@
 """Application shell and navigation interface."""
 import flet as ft
+
 from ..theme import accent_gradient, card_gradient, glow_shadow, soft_bg_gradient
 from .ui import icon_button, label
+
 
 class AppShell:
 

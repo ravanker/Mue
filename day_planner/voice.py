@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import io
+import logging
 import threading
 import wave
 from collections.abc import Callable
 from typing import Any
-import logging
+
 try:
     import numpy as np  # noqa: F401
     import sounddevice as sd

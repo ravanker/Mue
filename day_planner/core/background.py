@@ -1,8 +1,10 @@
 """Periodic application background tasks."""
 import asyncio
 import logging
+
 from ..database import Database
 from ..reminders import dispatch, sync
+
 logger = logging.getLogger(__name__)
 
 class BackgroundTasks:
@@ -24,18 +26,42 @@ class BackgroundTasks:
                 self.check_reminders()
             self.update_focus()
 
+    
     def check_reminders(self):
         app = self.app
+
         try:
-            reminder_db = Database(app.db.path) if str(app.db.path) != ':memory:' else app.db
+            if (
+                app.db.get_setting(
+                    "notifications_enabled", "1"
+                ) != "1"
+            ):
+                return
+
+            reminder_db = (
+                Database(app.db.path)
+                if str(app.db.path) != ":memory:"
+                else app.db
+            )
+
             try:
                 sync(reminder_db)
-                dispatch(reminder_db, app.toast, on_notification=app.reminder_notice)
+
+                dispatch(
+                    reminder_db,
+                    app.toast,
+                    on_notification=app.reminder_notice,
+                )
+
             finally:
                 if reminder_db is not app.db:
                     reminder_db.close()
+
         except Exception:
-            logger.exception('Reminder dispatch failed')
+            logger.exception(
+                "Reminder dispatch failed"
+            )
+
 
     def update_focus(self):
         app = self.app

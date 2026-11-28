@@ -1,9 +1,12 @@
 """30-minute slots with duration-scaled event cards and overlap lanes."""
 from datetime import date, timedelta
+
 import flet as ft
+
 from ..constants import fmt_date
 from .event_editor import open_event_dialog
 from .ui import icon_button, label
+
 
 def build_timeline(app):
     selected = date.fromisoformat(app.state.calendar.selected_day)

@@ -25,6 +25,9 @@ class Navigation:
         if not 0 <= idx < len(self.SCREENS):
             raise ValueError(f"Unknown screen: {idx}")
 
+        if self.app.state.navigation.tab == idx:
+            return
+
         self.app.state.navigation.tab = idx
         self.app.refresh()
 

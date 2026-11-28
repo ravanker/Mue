@@ -1,10 +1,24 @@
 from __future__ import annotations
+
+import asyncio
 import logging
+from concurrent.futures import Future
+
 import flet as ft
-from .constants import I18N, MONTHS_EN, MONTHS_RU, WEEKDAY_SHORT_EN, WEEKDAY_SHORT_RU, WEEKDAYS_EN, WEEKDAYS_RU
+
+from .constants import (
+    I18N,
+    MONTHS_EN,
+    MONTHS_RU,
+    WEEKDAY_SHORT_EN,
+    WEEKDAY_SHORT_RU,
+    WEEKDAYS_EN,
+    WEEKDAYS_RU,
+)
 from .core.background import BackgroundTasks
 from .core.keyboard import handle_keyboard
 from .core.navigation import Navigation
+from .core.settings import AppSettings
 from .core.state import AppState
 from .database import Database
 from .services.commands import CommandService
@@ -16,7 +30,7 @@ from .views.shell import AppShell
 from .views.ui import label
 from .views.voice_dialog import open_voice_dialog
 from .voice import Mue
-from .core.settings import AppSettings
+
 logger = logging.getLogger(__name__)
 
 class DayApp:
@@ -57,11 +71,11 @@ class DayApp:
         self.mue = Mue(self)
         self.shell = AppShell(self)
         self.background = BackgroundTasks(self)
-
+        self._resize_task: Future | None = None
         self._setup_page()
         self.refresh()
 
-        page.on_resized = lambda e: self.refresh()
+        page.on_resized = self._on_resize
 
         page.on_disconnect = lambda e: setattr(
             self.state.session, "alive", False
@@ -166,12 +180,15 @@ class DayApp:
         self.refresh()
 
     def set_theme_pref(self, pref):
-        self.settings.set('theme', pref)
+        self.settings.set("theme", pref)
         self.refresh()
 
+    def _toggle_theme(self, e=None):
+        self.set_theme_pref("light" if self.dark else "dark")
+
     def _toggle_lang(self, e=None):
-        lang = 'en' if self.lang == 'ru' else 'ru'
-        self.settings.set('lang', lang)
+        lang = "en" if self.lang == "ru" else "ru"
+        self.settings.set("lang", lang)
         self.refresh()
 
     def _build_shell(self):
@@ -244,6 +261,20 @@ class DayApp:
     @property
     def lang(self) -> str:
         return self.settings.lang
+
+    def _on_resize(self, e):
+        if self._resize_task is not None:
+            self._resize_task.cancel()
+
+        async def delayed_refresh():
+            await asyncio.sleep(0.15)
+
+            if self.state.session.alive:
+                self.refresh()
+
+        self._resize_task = self.page.run_task(
+            delayed_refresh
+        )
 
 def main(page):
     DayApp(page)

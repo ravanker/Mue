@@ -1,12 +1,16 @@
 """A bounded six-widget dashboard and shared event editor."""
 from __future__ import annotations
+
 from datetime import datetime, timedelta
+
 import flet as ft
+
 from ..constants import LEGEND, fmt_date
 from ..dashboard import compose
 from ..services.tasks import filter_tasks
 from .event_editor import open_event_dialog
 from .ui import empty, icon_button, label, primary, scroll_items, widget
+
 
 def event_row(app, row, show_date=False):
     C = app.C()

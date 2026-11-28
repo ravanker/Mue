@@ -1,8 +1,11 @@
 """Local profile and live theme/language switches."""
 import re
+
 import flet as ft
+
 from ..theme import accent_gradient, card_gradient, glow_shadow
 from .ui import field, label, primary
+
 
 def build_settings(app):
     C = app.C()

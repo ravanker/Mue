@@ -1,8 +1,8 @@
 
 import pytest
 
-from day_planner.database import Database
 from day_planner.core.settings import AppSettings
+from day_planner.database import Database
 
 
 @pytest.fixture
