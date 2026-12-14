@@ -7,7 +7,7 @@ from datetime import date, datetime
 
 import flet as ft
 
-from ..constants import HABIT_COLORS, fmt_date, parse_date
+from ..config import HABIT_COLORS, fmt_date, parse_date
 from .ui import advanced, empty, field, form_body, icon_button, label, panel, primary
 
 

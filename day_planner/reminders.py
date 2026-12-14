@@ -1,9 +1,120 @@
-"""One SQLite queue shared by the UI and the optional desktop worker."""
+"""Reminder scheduling, background ticks, notifications and standalone worker."""
 
 import argparse
+import asyncio
+import logging
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+
+import flet as ft
+
+from .database import Database
+
+logger = logging.getLogger(__name__)
+
+
+class BackgroundTasks:
+    TICK_INTERVAL = 1
+    REMINDER_INTERVAL = 20
+
+    def __init__(self, app):
+        self.app = app
+        self.reminder_tick = 0
+
+    async def run(self):
+        while True:
+            await asyncio.sleep(self.TICK_INTERVAL)
+            if not self.app.state.session.alive:
+                continue
+            self.reminder_tick += 1
+            if self.reminder_tick >= self.REMINDER_INTERVAL:
+                self.reminder_tick = 0
+                self.check_reminders()
+            self.update_focus()
+
+    def check_reminders(self):
+        app = self.app
+
+        try:
+            if app.db.get_setting("notifications_enabled", "1") != "1":
+                return
+
+            reminder_db = Database(app.db.path) if str(app.db.path) != ":memory:" else app.db
+
+            try:
+                sync(reminder_db)
+
+                dispatch(
+                    reminder_db,
+                    app.toast,
+                    on_notification=app.reminder_notice,
+                )
+
+            finally:
+                if reminder_db is not app.db:
+                    reminder_db.close()
+
+        except Exception:
+            logger.exception("Reminder dispatch failed")
+
+    def update_focus(self):
+        app = self.app
+        if app.focus_timer.tick():
+            app.toast(
+                app.w(
+                    "Фокус-сессия завершена. Сделайте перерыв.",
+                    "Focus session complete. Take a break.",
+                )
+            )
+            app._render_body()
+            return
+        if not app.focus_timer.running:
+            return
+        sec = app.focus_timer.seconds()
+        if app._timer_control is not None:
+            app._timer_control.value = f"{sec // 60:02}:{sec % 60:02}"
+            app._timer_control.update()
+        if app._timer_ring is not None:
+            app._timer_ring.value = app.focus_timer.progress
+            app._timer_ring.update()
+
+
+def show_reminder(app, record, text):
+    def open_item(e):
+        if record["entity"] == "event":
+            ds = app.db.resolve_event_date(
+                record["entity_id"],
+                record["occurrence"],
+            )
+
+            app.state.calendar.selected_day = ds
+
+            app.state.calendar.month = date.fromisoformat(ds).replace(day=1)
+
+            app._switch(1)
+
+        elif record["entity"] == "habit":
+            app._switch(2)
+
+        else:
+            from .views.task_editor import edit_task
+
+            row = next(
+                (r for r in app.db.get_todos() if r["id"] == record["entity_id"]),
+                None,
+            )
+
+            if row:
+                edit_task(app, row=row)
+
+    app.page.open(
+        ft.SnackBar(
+            content=ft.Text(text),
+            action="Открыть",
+            on_action=open_item,
+        )
+    )
 
 
 def utc(value):
@@ -36,14 +147,9 @@ def sync(db, now=None):
             ds = d.isoformat()
             if not db.habit_due(h["id"], ds) or db.is_habit_done(h["id"], ds):
                 continue
-            if (
-                h["schedule_kind"] == "quota"
-                and db.habit_week_count(h["id"], d) >= h["quota"]
-            ):
+            if h["schedule_kind"] == "quota" and db.habit_week_count(h["id"], d) >= h["quota"]:
                 continue
-            at = datetime.fromisoformat(ds + "T" + h["reminder_time"]).replace(
-                tzinfo=zone
-            )
+            at = datetime.fromisoformat(ds + "T" + h["reminder_time"]).replace(tzinfo=zone)
             desired[("habit", h["id"], ds)] = (utc(at), h["title"])
     with db.conn:
         for key, (due, title) in desired.items():
@@ -58,9 +164,7 @@ def sync(db, now=None):
             "SELECT * FROM reminders WHERE state IN ('pending','claimed')"
         ).fetchall():
             if (r["entity"], r["entity_id"], r["occurrence"]) not in desired:
-                db.conn.execute(
-                    "UPDATE reminders SET state='cancelled' WHERE id=?", (r["id"],)
-                )
+                db.conn.execute("UPDATE reminders SET state='cancelled' WHERE id=?", (r["id"],))
 
 
 def dispatch(db, notify, now=None, on_notification=None):
@@ -102,9 +206,7 @@ def dispatch(db, notify, now=None, on_notification=None):
             late = now - datetime.fromisoformat(r["due_utc"]) > timedelta(minutes=5)
             if now - datetime.fromisoformat(r["due_utc"]) > timedelta(minutes=30):
                 with db.conn:
-                    db.conn.execute(
-                        "UPDATE reminders SET state='missed' WHERE id=?", (r["id"],)
-                    )
+                    db.conn.execute("UPDATE reminders SET state='missed' WHERE id=?", (r["id"],))
                 continue
             text = ("Пропущенное напоминание: " if late else "") + r["title"]
             if on_notification:
@@ -113,18 +215,14 @@ def dispatch(db, notify, now=None, on_notification=None):
                 notify(text)
         except Exception as ex:
             with db.conn:
-                db.conn.execute(
-                    "UPDATE reminders SET state='pending' WHERE id=?", (r["id"],)
-                )
+                db.conn.execute("UPDATE reminders SET state='pending' WHERE id=?", (r["id"],))
                 db.conn.execute(
                     "INSERT INTO notification_log(reminder_id,at_utc,result,message) VALUES (?,?,?,?)",
                     (r["id"], utc(now), "error", str(ex)),
                 )
         else:
             with db.conn:
-                db.conn.execute(
-                    "UPDATE reminders SET state='sent' WHERE id=?", (r["id"],)
-                )
+                db.conn.execute("UPDATE reminders SET state='sent' WHERE id=?", (r["id"],))
                 db.conn.execute(
                     "INSERT INTO notification_log(reminder_id,at_utc,result,message) VALUES (?,?,?,?)",
                     (r["id"], utc(now), "sent", r["title"]),

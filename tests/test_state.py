@@ -1,6 +1,6 @@
 from datetime import date
 
-from day_planner.core.state import AppState
+from day_planner.state import AppState
 
 
 def test_initial_state():

@@ -2,11 +2,9 @@ import sqlite3
 from pathlib import Path
 
 from day_planner.database import Database
-from day_planner.db.connection import (
+from day_planner.schema import (
     DB_PATH,
     connect,
-)
-from day_planner.db.migrations import (
     initialize_schema,
 )
 

@@ -1,7 +1,7 @@
 
 import pytest
 
-from day_planner.services.tasks import (
+from day_planner.task_data import (
     filter_tasks,
     prepare_task,
 )

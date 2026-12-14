@@ -1,9 +1,11 @@
-"""Repository for tasks."""
+"""Task persistence, filtering and input preparation."""
 
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
-from ...services.recurrence import occurs_on
+from .config import parse_date
+from .recurrence import occurs_on
 
 
 class TasksRepository:
@@ -29,9 +31,7 @@ class TasksRepository:
         if not text:
             raise ValueError("Введите задачу")
         with self.conn:
-            tid = self.conn.execute(
-                "INSERT INTO todos(text) VALUES (?)", (text,)
-            ).lastrowid
+            tid = self.conn.execute("INSERT INTO todos(text) VALUES (?)", (text,)).lastrowid
             self.update_todo(tid, text, **fields)
         return tid
 
@@ -58,16 +58,12 @@ class TasksRepository:
             if parent in seen:
                 raise ValueError("Цикл подзадач")
             seen.add(parent)
-            r = self.conn.execute(
-                "SELECT parent_id FROM todos WHERE id=?", (parent,)
-            ).fetchone()
+            r = self.conn.execute("SELECT parent_id FROM todos WHERE id=?", (parent,)).fetchone()
             parent = r[0] if r else None
         fields["text"] = text.strip()
         with self.conn:
             self.conn.execute(
-                "UPDATE todos SET "
-                + ",".join(k + "=?" for k in fields)
-                + " WHERE id=?",
+                "UPDATE todos SET " + ",".join(k + "=?" for k in fields) + " WHERE id=?",
                 (*fields.values(), tid),
             )
         if "repeat" in fields:
@@ -115,9 +111,7 @@ class TasksRepository:
         if not r["repeat"]:
             if template:
                 with self.conn:
-                    self.conn.execute(
-                        "UPDATE task_templates SET active=0 WHERE id=?", (template,)
-                    )
+                    self.conn.execute("UPDATE task_templates SET active=0 WHERE id=?", (template,))
             return
         if not r["due_date"]:
             return
@@ -192,3 +186,78 @@ class TasksRepository:
                             ),
                         )
                     d += timedelta(days=1)
+
+
+def filter_tasks(rows, mode, today):
+    result = []
+
+    for row in rows:
+        done = bool(row["done"])
+        due = row["due_date"]
+
+        matches = (
+            mode == "all"
+            or (mode == "open" and not done)
+            or (mode == "done" and done)
+            or (mode == "undated" and not due and not done)
+            or (mode == "today" and due == today and not done)
+            or (mode == "overdue" and bool(due) and due < today and not done)
+        )
+
+        if matches:
+            result.append(row)
+
+    return result
+
+
+def prepare_task(
+    title,
+    due,
+    clock,
+    priority,
+    category,
+    repeat,
+    parent,
+    timezone_name,
+):
+    task_title = (title or "").strip()
+
+    if not task_title:
+        raise ValueError("Введите название")
+
+    ds = parse_date(due or "") if due else None
+
+    if due and not ds:
+        raise ValueError("Проверьте дату")
+
+    if repeat and not ds:
+        raise ValueError("Для повторения нужен срок")
+
+    at = None
+
+    if clock:
+        if not ds:
+            raise ValueError("Для напоминания нужна дата")
+
+        t = datetime.strptime(clock, "%H:%M").time()
+
+        at = (
+            datetime.combine(
+                datetime.fromisoformat(ds).date(),
+                t,
+                ZoneInfo(timezone_name),
+            )
+            .astimezone(timezone.utc)
+            .isoformat()
+        )
+
+    fields = {
+        "due_date": ds,
+        "due_at": at,
+        "priority": int(priority or "0"),
+        "category": category,
+        "repeat": repeat,
+        "parent_id": int(parent) if parent else None,
+    }
+
+    return task_title, fields

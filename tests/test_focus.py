@@ -1,4 +1,4 @@
-from day_planner.services.focus import FocusTimer
+from day_planner.focus import FocusTimer
 
 
 def test_default_duration():
@@ -52,7 +52,7 @@ def test_expiration(monkeypatch):
     clock = [100.0]
 
     monkeypatch.setattr(
-        "day_planner.services.focus.time.monotonic",
+        "day_planner.focus.time.monotonic",
         lambda: clock[0],
     )
 

@@ -7,15 +7,14 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from functools import lru_cache
 
-from ...constants import LEGEND
-from ...services.recurrence import occurs_on
+from .config import LEGEND
+from .recurrence import occurs_on
 
 
 @lru_cache(maxsize=4096)
 def _parse_event_date(value: str) -> date:
-    return datetime.strptime(
-        value, "%Y-%m-%d"
-    ).date()
+    return datetime.strptime(value, "%Y-%m-%d").date()
+
 
 class EventsRepository:
     def __init__(self, conn: sqlite3.Connection, snapshot):
@@ -25,9 +24,7 @@ class EventsRepository:
     @staticmethod
     def _occurs_on(event, target: date) -> bool:
         try:
-            start = _parse_event_date(
-                event["date"]
-            )
+            start = _parse_event_date(event["date"])
 
         except (ValueError, TypeError):
             return False
@@ -37,18 +34,14 @@ class EventsRepository:
         if not repeat:
             return start == target
 
-        if repeat not in (
-            "daily", "weekly", "monthly"
-        ):
+        if repeat not in ("daily", "weekly", "monthly"):
             return False
 
         end = None
 
         if event["recurrence_end"]:
             try:
-                end = _parse_event_date(
-                    event["recurrence_end"]
-                )
+                end = _parse_event_date(event["recurrence_end"])
 
             except ValueError:
                 pass
@@ -60,17 +53,13 @@ class EventsRepository:
             end,
         )
 
-    
     @staticmethod
     def _matches_filters(row, tag_filter, query: str) -> bool:
         if tag_filter is not None and row["tag"] not in tag_filter:
             return False
         if query:
             q = query.lower()
-            if (
-                q not in (row["title"] or "").lower()
-                and q not in (row["tag"] or "").lower()
-            ):
+            if q not in (row["title"] or "").lower() and q not in (row["tag"] or "").lower():
                 return False
         return True
 
@@ -153,11 +142,7 @@ class EventsRepository:
 
     def _load_events(self):
         events = [
-            dict(row)
-            for row in self.conn.execute(
-                "SELECT * FROM events "
-                "WHERE deleted_at IS NULL"
-            )
+            dict(row) for row in self.conn.execute("SELECT * FROM events WHERE deleted_at IS NULL")
         ]
 
         exceptions = defaultdict(list)
@@ -170,9 +155,7 @@ class EventsRepository:
             WHERE e.deleted_at IS NULL
             """
         ):
-            exceptions[row["series_id"]].append(
-                dict(row)
-            )
+            exceptions[row["series_id"]].append(dict(row))
 
         prepared = []
 
@@ -193,18 +176,17 @@ class EventsRepository:
 
                 ds = merged["date"]
 
-                modified[ds].append({
-                    **merged,
-                    "occ_date": ds,
-                    "original_date": ex["original_date"],
-                })
+                modified[ds].append(
+                    {
+                        **merged,
+                        "occ_date": ds,
+                        "original_date": ex["original_date"],
+                    }
+                )
 
-            prepared.append(
-                (event, excluded, modified)
-            )
+            prepared.append((event, excluded, modified))
 
         return prepared
-
 
     def _events_for_day(
         self,
@@ -217,31 +199,21 @@ class EventsRepository:
         result = []
 
         for event, excluded, modified in prepared:
-            if (
-                ds not in excluded
-                and self._occurs_on(event, target)
-            ):
-                result.append({
-                    **event,
-                    "occ_date": ds,
-                    "original_date": ds,
-                })
+            if ds not in excluded and self._occurs_on(event, target):
+                result.append(
+                    {
+                        **event,
+                        "occ_date": ds,
+                        "original_date": ds,
+                    }
+                )
 
-            result.extend(
-                dict(row)
-                for row in modified.get(ds, [])
-            )
+            result.extend(dict(row) for row in modified.get(ds, []))
 
         return sorted(
-            [
-                row for row in result
-                if self._matches_filters(
-                    row, tag_filter, query
-                )
-            ],
+            [row for row in result if self._matches_filters(row, tag_filter, query)],
             key=lambda row: row["time"],
         )
-
 
     def get_events_for_date(
         self,
@@ -255,7 +227,6 @@ class EventsRepository:
             tag_filter,
             query,
         )
-
 
     def get_events_in_range(
         self,
@@ -285,7 +256,6 @@ class EventsRepository:
 
         return result
 
-
     def get_event_tags_for_month(
         self,
         year,
@@ -306,11 +276,7 @@ class EventsRepository:
                 tag_filter,
             )
 
-            tags = list(
-                dict.fromkeys(
-                    row["tag"] for row in events
-                )
-            )
+            tags = list(dict.fromkeys(row["tag"] for row in events))
 
             if tags:
                 result[target.isoformat()] = tags
@@ -318,9 +284,7 @@ class EventsRepository:
         return result
 
     def set_exception(self, sid, original, payload=None, cancelled=False):
-        self.snapshot(
-            "event_exceptions", "series_id=? AND original_date=?", (sid, original)
-        )
+        self.snapshot("event_exceptions", "series_id=? AND original_date=?", (sid, original))
         with self.conn:
             self.conn.execute(
                 "INSERT OR REPLACE INTO event_exceptions VALUES (?,?,?,?)",
@@ -342,7 +306,7 @@ class EventsRepository:
             + timedelta(minutes=r["duration"])
             > start
         ]
-    
+
     def get_base_date(self, event_id):
         row = self.conn.execute(
             "SELECT date FROM events WHERE id=?",
@@ -354,15 +318,12 @@ class EventsRepository:
 
         return row[0]
 
-
     def set_reminder(self, event_id, minutes):
         with self.conn:
             self.conn.execute(
-                "UPDATE events "
-                "SET reminder_minutes=? WHERE id=?",
+                "UPDATE events SET reminder_minutes=? WHERE id=?",
                 (minutes, event_id),
             )
-
 
     def resolve_occurrence_date(self, event_id, ds):
         row = self.conn.execute(
@@ -379,7 +340,6 @@ class EventsRepository:
 
         return ds
 
-
     def is_active(self, event_id):
         row = self.conn.execute(
             "SELECT deleted_at FROM events WHERE id=?",
@@ -387,4 +347,3 @@ class EventsRepository:
         ).fetchone()
 
         return row is not None and row[0] is None
-

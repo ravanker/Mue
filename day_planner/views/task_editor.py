@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo
 
 import flet as ft
 
-from ..constants import LEGEND, fmt_date
-from ..services.tasks import filter_tasks, prepare_task
+from ..config import LEGEND, fmt_date
+from ..task_data import filter_tasks, prepare_task
 from .ui import advanced, field, form_body, icon_button, label, primary
 
 

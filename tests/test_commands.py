@@ -2,7 +2,7 @@
 import pytest
 
 from day_planner.database import Database
-from day_planner.services.commands import CommandService
+from day_planner.voice import CommandService
 
 
 @pytest.fixture

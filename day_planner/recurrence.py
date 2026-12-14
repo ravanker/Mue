@@ -1,4 +1,3 @@
-
 """Shared recurrence rules."""
 
 import calendar
@@ -47,11 +46,7 @@ def next_date(value, repeat):
     if repeat == "weekly":
         return (d + timedelta(days=7)).isoformat()
 
-    y, m = (
-        (d.year + 1, 1)
-        if d.month == 12
-        else (d.year, d.month + 1)
-    )
+    y, m = (d.year + 1, 1) if d.month == 12 else (d.year, d.month + 1)
 
     return date(
         y,

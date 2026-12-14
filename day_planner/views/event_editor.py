@@ -3,7 +3,7 @@ from datetime import date, datetime
 
 import flet as ft
 
-from ..constants import LEGEND, fmt_date, parse_date
+from ..config import LEGEND, fmt_date, parse_date
 from .ui import advanced, field, form_body, icon_button, label, primary
 
 

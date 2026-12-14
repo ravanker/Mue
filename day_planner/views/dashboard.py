@@ -5,7 +5,7 @@ import math
 
 import flet as ft
 
-from .views.ui import icon_button, label
+from .ui import icon_button, label
 
 KEYS = [
     "schedule",
@@ -85,9 +85,7 @@ def arrange(items, cols, rows):
         for page in pages:
             for y in range(rows - h + 1):
                 for x in range(cols - w + 1):
-                    cells = {
-                        (xx, yy) for yy in range(y, y + h) for xx in range(x, x + w)
-                    }
+                    cells = {(xx, yy) for yy in range(y, y + h) for xx in range(x, x + w)}
                     if not cells & page["used"]:
                         page["used"] |= cells
                         page["items"].append((item, x, y, w, h))
@@ -175,9 +173,7 @@ def compose(app, factories, columns, width, height):
                 padding=4,
                 border_radius=8,
                 bgcolor=app.C()["accent_soft"],
-                content=ft.Icon(
-                    ft.Icons.DRAG_INDICATOR, size=20, color=app.C()["accent_2"]
-                ),
+                content=ft.Icon(ft.Icons.DRAG_INDICATOR, size=20, color=app.C()["accent_2"]),
                 tooltip="Переместить виджет",
             )
             drag = ft.Draggable(
@@ -227,12 +223,8 @@ def compose(app, factories, columns, width, height):
                     items = layout(app)
                     for v in items:
                         if v["id"] == key:
-                            v["w"] = max(
-                                1, min(columns, round((state["w"] + gap) / (cw + gap)))
-                            )
-                            v["h"] = max(
-                                1, min(rows, round((state["h"] + gap) / (ch + gap)))
-                            )
+                            v["w"] = max(1, min(columns, round((state["w"] + gap) / (cw + gap))))
+                            v["h"] = max(1, min(rows, round((state["h"] + gap) / (ch + gap))))
                     save(app, items)
                     app._render_body()
 
@@ -254,20 +246,12 @@ def compose(app, factories, columns, width, height):
 
             layer.extend(
                 [
-                    ft.Container(
-                        right=0, top=52, bottom=20, width=10, content=resizer("x")
-                    ),
-                    ft.Container(
-                        bottom=0, left=20, right=20, height=10, content=resizer("y")
-                    ),
-                    ft.Container(
-                        right=0, bottom=0, width=24, height=24, content=resizer("both")
-                    ),
+                    ft.Container(right=0, top=52, bottom=20, width=10, content=resizer("x")),
+                    ft.Container(bottom=0, left=20, right=20, height=10, content=resizer("y")),
+                    ft.Container(right=0, bottom=0, width=24, height=24, content=resizer("both")),
                 ]
             )
-            box.content = ft.DragTarget(
-                group="widgets", on_accept=accept, content=ft.Stack(layer)
-            )
+            box.content = ft.DragTarget(group="widgets", on_accept=accept, content=ft.Stack(layer))
         else:
             box.content = ft.Stack(layer)
         controls.append(box)
@@ -277,9 +261,7 @@ def compose(app, factories, columns, width, height):
                 left=0,
                 right=0,
                 top=20,
-                content=label(
-                    app, "Добавьте виджет через «+» в режиме редактирования.", 16
-                ),
+                content=label(app, "Добавьте виджет через «+» в режиме редактирования.", 16),
             )
         ]
     return ft.Stack(

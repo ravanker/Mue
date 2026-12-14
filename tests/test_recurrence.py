@@ -1,7 +1,7 @@
 
 from datetime import date
 
-from day_planner.services.recurrence import occurs_on
+from day_planner.recurrence import occurs_on
 
 
 def test_daily():

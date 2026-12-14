@@ -3,7 +3,7 @@ import re
 
 import flet as ft
 
-from ..theme import accent_gradient, card_gradient, glow_shadow
+from ..config import accent_gradient, card_gradient, glow_shadow
 from .ui import field, label, primary
 
 
