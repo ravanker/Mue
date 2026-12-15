@@ -7,25 +7,28 @@ import flet as ft
 
 from .ui import icon_button, label
 
+# Ordering controls the default dashboard composition; saved layouts remain intact.
 KEYS = [
     "tasks",
-    "schedule",
     "focus",
+    "schedule",
     "habits",
+    "progress",
     "upcoming",
+    "free_time",
     "weather",
     "currency",
-    "free_time",
 ]
 NAMES = [
     "Задачи",
-    "Расписание",
     "Фокус",
+    "Расписание",
     "Привычки",
+    "Прогресс недели",
     "Ближайшие события",
+    "Свободное время",
     "Погода",
     "Валюты",
-    "Свободное время",
 ]
 SETTING = "dashboard.layout.v2"
 
@@ -62,7 +65,12 @@ def layout(app, name=None):
             }
         )
     result += [
-        {"id": k, "visible": k != "free_time", "w": 1, "h": 1}
+        {
+            "id": k,
+            "visible": k not in ("free_time", "weather", "currency"),
+            "w": 2 if k in ("tasks", "schedule", "progress") else 1,
+            "h": 1,
+        }
         for k in KEYS
         if k not in [x["id"] for x in result]
     ]
@@ -142,7 +150,7 @@ def restore_menu(app):
 
 
 def compose(app, factories, columns, width, height):
-    rows = 1 if height < 420 else 2
+    rows = 3 if columns >= 3 and height >= 560 else (1 if height < 420 else 2)
     gap = 16
     pages = arrange(layout(app), columns, rows)
     app.state.dashboard.page = max(0, min(app.state.dashboard.page, len(pages) - 1))

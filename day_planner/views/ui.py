@@ -116,6 +116,7 @@ def widget(app, icon, body, actions=None, tone="violet"):
         ft.Icons.TASK_ALT: "Задачи",
         ft.Icons.TIMELAPSE: "Фокус",
         ft.Icons.CHECKLIST: "Привычки",
+        ft.Icons.BAR_CHART: "Задачи за неделю",
         ft.Icons.UPCOMING_OUTLINED: "Ближайшие события",
         ft.Icons.FREE_BREAKFAST_OUTLINED: "Свободное время",
     }

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 
 import flet as ft
 
-from ..config import LEGEND, fmt_date
+from ..config import LEGEND, accent_gradient, fmt_date
 from ..task_data import filter_tasks
 from .dashboard import compose
 from .event_editor import open_event_dialog
@@ -63,6 +63,32 @@ def event_row(app, row, show_date=False):
     )
 
 
+def completed_by_weekday(rows, today, timezone):
+    """Count currently completed tasks using local completion dates.
+
+    Tasks reopened or deleted no longer count. Older records without a
+    completion timestamp are intentionally excluded.
+    """
+    from datetime import timezone as utc_timezone
+
+    week_start = today - timedelta(days=today.weekday())
+    counts = [0] * 7
+    for row in rows:
+        if not row["done"] or not row["completed_at"]:
+            continue
+        try:
+            stamp = datetime.fromisoformat(row["completed_at"].replace("Z", "+00:00"))
+            if stamp.tzinfo is None:
+                stamp = stamp.replace(tzinfo=utc_timezone.utc)
+            local_day = stamp.astimezone(timezone).date()
+            index = (local_day - week_start).days
+            if 0 <= index < 7:
+                counts[index] += 1
+        except (TypeError, ValueError):
+            continue
+    return counts
+
+
 def build_today(app):
     from .dashboard import restore_menu
     from .live_widgets import currency_widget, weather_widget
@@ -76,10 +102,16 @@ def build_today(app):
     app.live_hosts = {}
     head = ft.Row(
         [
-            ft.Column([
-                label(app, app.w("Добрый день", "Hello"), 24, bold=True),
-                label(app, app._weekday_full(today) + " " + today.strftime("%d.%m.%Y"), 12, True),
-            ], spacing=1, expand=True),
+            ft.Column(
+                [
+                    label(app, app.w("Добрый день", "Hello"), 24, bold=True),
+                    label(
+                        app, app._weekday_full(today) + " " + today.strftime("%d.%m.%Y"), 12, True
+                    ),
+                ],
+                spacing=1,
+                expand=True,
+            ),
             *([restore_menu(app)] if app.state.dashboard.editing else []),
         ],
         height=58,
@@ -174,10 +206,12 @@ def build_today(app):
         progress = done / total if total else 0
         body = ft.Column(
             [
-                ft.Row([
-                    label(app, f"{done} из {total} выполнено", 12, True, expand=True),
-                    label(app, f"{round(progress * 100)}%", 12, bold=True),
-                ]),
+                ft.Row(
+                    [
+                        label(app, f"{done} из {total} выполнено", 12, True, expand=True),
+                        label(app, f"{round(progress * 100)}%", 12, bold=True),
+                    ]
+                ),
                 ft.ProgressBar(value=progress, color=C["accent"], bgcolor=C["border"], height=5),
                 filters,
                 scroll_items(
@@ -315,6 +349,46 @@ def build_today(app):
             tone="blue",
         )
 
+    def weekly_progress():
+        counts = completed_by_weekday(app.db.get_todos(), today, app.db.now().tzinfo)
+        peak = max(counts, default=0)
+        bars = []
+        for i, count in enumerate(counts):
+            bars.append(
+                ft.Column(
+                    [
+                        label(app, str(count), 11, True),
+                        ft.Container(
+                            width=24,
+                            height=max(4, round(75 * count / peak)) if peak else 4,
+                            border_radius=8,
+                            gradient=accent_gradient(app.dark),
+                        ),
+                        label(app, app._weekday_names()[i], 11, True),
+                    ],
+                    alignment=ft.MainAxisAlignment.END,
+                    horizontal_alignment=ft.CrossAxisAlignment.CENTER,
+                    spacing=4,
+                )
+            )
+        return widget(
+            app,
+            ft.Icons.BAR_CHART,
+            ft.Column(
+                [
+                    label(app, f"Выполнено за неделю: {sum(counts)}", 13, True),
+                    ft.Row(
+                        bars,
+                        alignment=ft.MainAxisAlignment.SPACE_AROUND,
+                        vertical_alignment=ft.CrossAxisAlignment.END,
+                        expand=True,
+                    ),
+                ],
+                expand=True,
+                spacing=4,
+            ),
+        )
+
     def free_time():
         busy = []
         for r in app.db.get_events_in_range((today - timedelta(days=1)).isoformat(), ds):
@@ -373,6 +447,7 @@ def build_today(app):
         "focus": focus,
         "habits": habits,
         "upcoming": upcoming,
+        "progress": weekly_progress,
         "weather": lambda: weather_widget(app),
         "currency": lambda: currency_widget(app),
         "free_time": free_time,
