@@ -8,8 +8,8 @@ import flet as ft
 from .ui import icon_button, label
 
 KEYS = [
-    "schedule",
     "tasks",
+    "schedule",
     "focus",
     "habits",
     "upcoming",
@@ -18,8 +18,8 @@ KEYS = [
     "free_time",
 ]
 NAMES = [
-    "Расписание",
     "Задачи",
+    "Расписание",
     "Фокус",
     "Привычки",
     "Ближайшие события",

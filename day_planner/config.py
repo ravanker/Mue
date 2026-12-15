@@ -322,33 +322,33 @@ def parse_date(s: str) -> str | None:
 
 
 DARK.update(
-    bg="#080912",
-    surface="#151624",
-    surface_2="#10111D",
-    elevated="#222238",
-    border="#3C355A",
-    accent="#8747ED",
-    accent_2="#D0ADFF",
-    accent_soft="#33224F",
-    text="#FAF7FF",
-    text_sec="#C3BCD6",
-    text_muted="#ABA2BF",
-    nav="#141322",
+    bg="#100E10",
+    surface="#241C1B",
+    surface_2="#1B1717",
+    elevated="#382522",
+    border="#654036",
+    accent="#F47724",
+    accent_2="#FFB563",
+    accent_soft="#49261C",
+    text="#FFF8F3",
+    text_sec="#D7C2B9",
+    text_muted="#AD9187",
+    nav="#1A1312",
 )
 LIGHT.update(
-    bg="#E7F3FC",
-    surface="#FCFEFF",
-    surface_2="#F0F7FC",
+    bg="#FFF5EA",
+    surface="#FFFCF8",
+    surface_2="#FAEEE4",
     elevated="#FFFFFF",
-    border="#D4E5F0",
-    accent="#397DA1",
-    accent_2="#376F8B",
-    accent_soft="#DCEEF8",
-    text="#263A4C",
-    text_sec="#526B7C",
-    text_muted="#627989",
-    nav="#EAF5FD",
-    focus="#367EA2",
+    border="#E6CFC0",
+    accent="#D45A16",
+    accent_2="#B94612",
+    accent_soft="#FFE3CE",
+    text="#35221C",
+    text_sec="#70564B",
+    text_muted="#816A60",
+    nav="#F9EADF",
+    focus="#C74E0C",
 )
 
 
@@ -385,7 +385,7 @@ def accent_gradient(dark=True):
     return ft.LinearGradient(
         begin=ft.Alignment(-1, -1),
         end=ft.Alignment(1, 1),
-        colors=["#6330C2", "#A139D0", "#AE308D"] if dark else ["#397DA1", "#4A7399", "#706F9E"],
+        colors=["#FF9D29", "#F46618", "#B83512"] if dark else ["#D45A16", "#F47724", "#D5491B"],
     )
 
 
@@ -393,17 +393,17 @@ def soft_bg_gradient(dark):
     return ft.LinearGradient(
         begin=ft.Alignment(-1, -1),
         end=ft.Alignment(1, 1),
-        colors=["#17102B", "#080912", "#10152A"] if dark else ["#DDEFFD", "#F1FAFF", "#EDE5FA"],
+        colors=["#30140C", "#100E10", "#1B0F0B"] if dark else ["#FFF1E3", "#FFFAF5", "#FFE1CB"],
         stops=[0, 0.55, 1],
     )
 
 
 def card_gradient(dark, tone="violet"):
     starts = {
-        "violet": ("#32234C", "#F3F1FD"),
-        "pink": ("#40203E", "#FCEFFC"),
-        "blue": ("#1B304B", "#E9F7FF"),
-        "teal": ("#193C40", "#ECFAFA"),
+        "violet": ("#4B281D", "#FFF0E5"),
+        "pink": ("#4B2118", "#FFF0E5"),
+        "blue": ("#3A251F", "#FFF3EA"),
+        "teal": ("#39231B", "#FFF5ED"),
     }
     a = starts.get(tone, starts["violet"])[0 if dark else 1]
     return ft.LinearGradient(

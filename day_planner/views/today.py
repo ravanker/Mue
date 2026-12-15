@@ -76,16 +76,13 @@ def build_today(app):
     app.live_hosts = {}
     head = ft.Row(
         [
-            label(
-                app,
-                app._weekday_full(today) + " " + today.strftime("%d.%m"),
-                16,
-                bold=True,
-                expand=True,
-            ),
+            ft.Column([
+                label(app, app.w("Добрый день", "Hello"), 24, bold=True),
+                label(app, app._weekday_full(today) + " " + today.strftime("%d.%m.%Y"), 12, True),
+            ], spacing=1, expand=True),
             *([restore_menu(app)] if app.state.dashboard.editing else []),
         ],
-        height=28,
+        height=58,
     )
 
     def schedule():
@@ -173,8 +170,15 @@ def build_today(app):
                 spacing=2,
             )
 
+        done, total = app.db.todo_stats()
+        progress = done / total if total else 0
         body = ft.Column(
             [
+                ft.Row([
+                    label(app, f"{done} из {total} выполнено", 12, True, expand=True),
+                    label(app, f"{round(progress * 100)}%", 12, bold=True),
+                ]),
+                ft.ProgressBar(value=progress, color=C["accent"], bgcolor=C["border"], height=5),
                 filters,
                 scroll_items(
                     app, "tasks", todos, row, empty(app, "Задач пока нет", "Добавьте первое дело")

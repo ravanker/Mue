@@ -126,8 +126,8 @@ class DayApp:
         p.title = "Mue · личное пространство"
         p.padding = 0
         p.spacing = 0
-        p.theme = ft.Theme(font_family="Roboto", color_scheme_seed="#80BCD9")
-        p.dark_theme = ft.Theme(font_family="Roboto", color_scheme_seed="#A969FF")
+        p.theme = ft.Theme(font_family="Roboto", color_scheme_seed="#F57824")
+        p.dark_theme = ft.Theme(font_family="Roboto", color_scheme_seed="#F57824")
         p.window.min_width = 390
         p.window.min_height = 640
         p.window.width = 1440
@@ -347,7 +347,7 @@ class DayApp:
             border_radius=24,
             gradient=card_gradient(app.dark),
             border=ft.border.all(1, C["border"]),
-            shadow=glow_shadow("#A557F5", 28, 0.22 * app.neon()),
+            shadow=glow_shadow("#F57824", 28, 0.22 * app.neon()),
             animate=None if app.reduced_motion() else ft.Animation(180, ft.AnimationCurve.EASE_OUT),
             content=ft.Column(rows, spacing=10, tight=True),
         )

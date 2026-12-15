@@ -38,7 +38,7 @@ def primary(app, title, callback, icon=ft.Icons.ADD):
     return ft.Container(
         border_radius=12,
         gradient=accent_gradient(app.dark),
-        shadow=glow_shadow("#9254F4", 16, 0.20 * app.neon()),
+        shadow=glow_shadow("#FF7724", 16, 0.20 * app.neon()),
         content=ft.TextButton(
             title,
             icon=icon,
@@ -57,10 +57,10 @@ def primary(app, title, callback, icon=ft.Icons.ADD):
 def panel(app, title, icon, body, actions=None, tone="violet", expand=True):
     C = app.C()
     tint = {
-        "pink": "#E4A3D7",
-        "blue": "#98C4EC",
-        "teal": "#9EDCCE",
-        "violet": "#BDA9E8",
+        "pink": "#F89551",
+        "blue": "#F8A36D",
+        "teal": "#F5A254",
+        "violet": "#E7864B",
     }[tone]
     header = []
     if title is not None:
@@ -111,7 +111,15 @@ def panel(app, title, icon, body, actions=None, tone="violet", expand=True):
 
 
 def widget(app, icon, body, actions=None, tone="violet"):
-    card = panel(app, None, icon, body, actions, tone)
+    titles = {
+        ft.Icons.CALENDAR_TODAY: "Расписание",
+        ft.Icons.TASK_ALT: "Задачи",
+        ft.Icons.TIMELAPSE: "Фокус",
+        ft.Icons.CHECKLIST: "Привычки",
+        ft.Icons.UPCOMING_OUTLINED: "Ближайшие события",
+        ft.Icons.FREE_BREAKFAST_OUTLINED: "Свободное время",
+    }
+    card = panel(app, titles.get(icon), icon, body, actions, tone)
     if app.state.dashboard.editing:
         card.padding = ft.padding.only(left=16, right=16, top=46, bottom=16)
     return card
