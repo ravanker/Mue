@@ -69,7 +69,7 @@ LIGHT = {
     "accent_pressed": "#6434CA",
     "accent_text": "#FFFFFF",
     "accent_2": "#7852B9",
-    "glow": "#9254F4",
+    "glow": "#F57824",
     "focus": "#7441E8",
 }
 
@@ -95,7 +95,7 @@ DARK = {
     "accent_pressed": "#6434CA",
     "accent_text": "#FFFFFF",
     "accent_2": "#C59AFF",
-    "glow": "#9254F4",
+    "glow": "#F57824",
     "focus": "#C59AFF",
 }
 
@@ -409,7 +409,11 @@ def card_gradient(dark, tone="violet"):
     return ft.LinearGradient(
         begin=ft.Alignment(-1, -1),
         end=ft.Alignment(1, 1),
-        colors=[a, colors(dark)["surface"], colors(dark)["surface"]],
+        colors=[
+            ft.Colors.with_opacity(0.90 if dark else 0.96, a),
+            ft.Colors.with_opacity(0.93 if dark else 0.97, colors(dark)["surface"]),
+            ft.Colors.with_opacity(0.88 if dark else 0.96, colors(dark)["surface"]),
+        ],
         stops=[0, 0.62, 1],
     )
 

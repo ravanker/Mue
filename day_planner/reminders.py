@@ -47,8 +47,8 @@ class BackgroundTasks:
 
                 dispatch(
                     reminder_db,
-                    app.toast,
-                    on_notification=app.reminder_notice,
+                    app.tray.notify if app.tray.hidden else app.toast,
+                    on_notification=None if app.tray.hidden else app.reminder_notice,
                 )
 
             finally:
@@ -61,12 +61,17 @@ class BackgroundTasks:
     def update_focus(self):
         app = self.app
         if app.focus_timer.tick():
-            app.toast(
-                app.w(
-                    "Фокус-сессия завершена. Сделайте перерыв.",
-                    "Focus session complete. Take a break.",
-                )
+            message = app.w(
+                "Фокус-сессия завершена. Сделайте перерыв.",
+                "Focus session complete. Take a break.",
             )
+            if app.tray.hidden:
+                try:
+                    app.tray.notify(message)
+                except Exception:
+                    logger.exception("Could not display focus notification")
+            else:
+                app.toast(message)
             app._render_body()
             return
         if not app.focus_timer.running:

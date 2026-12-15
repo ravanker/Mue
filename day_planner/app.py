@@ -24,9 +24,10 @@ from .database import Database
 from .focus import FocusTimer
 from .reminders import BackgroundTasks, show_reminder
 from .state import AppSettings, AppState
+from .tray import TrayController
 from .views import build_calendar, build_habits, build_notes, build_today
 from .views.settings import build_settings
-from .views.ui import DialogManager, icon_button, label
+from .views.ui import DialogManager, icon_button, label, primary
 from .voice import CommandService, Mue, open_voice_dialog
 
 logger = logging.getLogger(__name__)
@@ -69,6 +70,10 @@ class DayApp:
         self.background = BackgroundTasks(self)
         self._resize_task: Future | None = None
         self._setup_page()
+        self.tray = TrayController(self)
+        if self.tray.start():
+            page.window.prevent_close = True
+            page.window.on_event = self.tray.on_window_event
         self.refresh()
 
         page.on_resized = self._on_resize
@@ -203,7 +208,10 @@ class DayApp:
                     content=app._content_host,
                     expand=True,
                     padding=ft.padding.only(
-                        left=16 if mobile else 106, right=16 if mobile else 28, bottom=16, top=8
+                        left=16 if mobile else (242 if app.is_desktop() else 106),
+                        right=16 if mobile else 28,
+                        bottom=16,
+                        top=8,
                     ),
                 ),
                 *([self._bottom_nav()] if mobile else []),
@@ -287,6 +295,11 @@ class DayApp:
                         if app.is_mobile()
                         else [ft.Container(content=app._voice_status, width=280)]
                     ),
+                    *(
+                        [primary(app, app.w("Добавить", "Add"), lambda e: app._create_item())]
+                        if app.is_desktop()
+                        else []
+                    ),
                     group,
                 ],
                 spacing=10,
@@ -302,6 +315,7 @@ class DayApp:
             (ft.Icons.CALENDAR_MONTH_OUTLINED, app.t("calendar"), 1),
             (ft.Icons.CHECKLIST_ROUNDED, app.t("habits"), 2),
             (ft.Icons.STICKY_NOTE_2_OUTLINED, app.t("notes"), 3),
+            (ft.Icons.SETTINGS_OUTLINED, app.w("Настройки", "Settings"), 4),
         ]
         rows = []
         for icon, title, idx in items:
@@ -311,7 +325,7 @@ class DayApp:
                 title,
                 14,
                 bold=active,
-                visible=app.state.navigation.sidebar_open,
+                visible=app.is_desktop() or app.state.navigation.sidebar_open,
                 expand=True,
                 max_lines=1,
                 overflow=ft.TextOverflow.ELLIPSIS,
@@ -341,8 +355,8 @@ class DayApp:
                 )
             )
         rail = ft.Container(
-            width=198 if app.state.navigation.sidebar_open else 72,
-            height=252,
+            width=198 if app.is_desktop() or app.state.navigation.sidebar_open else 72,
+            height=310,
             padding=10,
             border_radius=24,
             gradient=card_gradient(app.dark),
@@ -354,12 +368,13 @@ class DayApp:
 
         def hover(e):
             app.state.navigation.sidebar_open = e.data == "true"
-            rail.width = 198 if app.state.navigation.sidebar_open else 72
+            rail.width = 198 if app.is_desktop() or app.state.navigation.sidebar_open else 72
             for x in labels:
                 x.visible = app.state.navigation.sidebar_open
             rail.update()
 
-        rail.on_hover = hover
+        if not app.is_desktop():
+            rail.on_hover = hover
 
         def focus(e):
             app.state.navigation.sidebar_open = True

@@ -100,6 +100,7 @@ def panel(app, title, icon, body, actions=None, tone="violet", expand=True):
         expand=expand,
         padding=16,
         border_radius=22,
+        blur=ft.Blur(12, 12) if app.neon() > 0 else None,
         gradient=card_gradient(app.dark, tone) if app.neon() > 0 else None,
         bgcolor=C["surface"],
         border=ft.border.all(1, ft.Colors.with_opacity(0.42, tint) if app.dark else "#FFFFFF"),

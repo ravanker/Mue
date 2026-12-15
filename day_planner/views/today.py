@@ -96,8 +96,10 @@ def build_today(app):
     C = app.C()
     today = app.db.today()
     ds = today.isoformat()
-    width = (app.page.width or 1440) - (32 if app.is_mobile() else 134)
-    height = max(240, (app.page.height or 900) - 180 - (60 if app.is_mobile() else 0))
+    width = (app.page.width or 1440) - (
+        32 if app.is_mobile() else (270 if app.is_desktop() else 134)
+    )
+    height = max(240, (app.page.height or 900) - 220 - (60 if app.is_mobile() else 0))
     columns = 4 if width >= 1440 else 3 if width >= 1020 else 2 if width >= 660 else 1
     app.live_hosts = {}
     head = ft.Row(
